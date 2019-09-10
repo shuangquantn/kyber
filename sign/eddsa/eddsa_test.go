@@ -5,15 +5,20 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/cipher"
+	"crypto/rand"
 	"encoding/hex"
-	"math/rand"
+	"encoding/json"
+	"io"
 	"os"
 	"strings"
 	"testing"
 
-	"go.dedis.ch/kyber/v3/group/edwards25519"
+	"go.dedis.ch/kyber/v4/group/edwards25519"
+	"go.dedis.ch/kyber/v4/internal/wycheproof"
+	"go.dedis.ch/kyber/v4/util/random"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // EdDSATestVectors taken from RFC8032 section 7.1
@@ -101,8 +106,149 @@ func TestEdDSASigning(t *testing.T) {
 	}
 }
 
+// Test signature malleability
+func TestEdDSAVerifyMalleability(t *testing.T) {
+	/* l = 2^252+27742317777372353535851937790883648493, prime order of the base point */
+	L := []uint16{0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7,
+		0xa2, 0xde, 0xf9, 0xde, 0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10}
+	var c uint16
+
+	suite := edwards25519.NewBlakeSHA256Ed25519()
+	randomStream := suite.RandomStream()
+	ed := NewEdDSA(randomStream)
+
+	msg := random.Bits(256, true, randomStream)
+
+	sig, err := ed.Sign(msg)
+	require.Nil(t, err)
+	require.Nil(t, Verify(ed.Public, msg, sig))
+
+	// Add l to signature
+	for i := range 32 {
+		c += uint16(sig[32+i]) + L[i]
+		sig[32+i] = byte(c)
+		c >>= 8
+	}
+
+	err = Verify(ed.Public, msg, sig)
+	require.ErrorIs(t, err, ErrSignatureNotCanonical)
+
+	// Additional malleability test from golang/crypto
+	// https://github.com/golang/crypto/blob/master/ed25519/ed25519_test.go#L167
+	msg2 := []byte{0x54, 0x65, 0x73, 0x74}
+	sig2 := []byte{
+		0x7c, 0x38, 0xe0, 0x26, 0xf2, 0x9e, 0x14, 0xaa, 0xbd, 0x05, 0x9a,
+		0x0f, 0x2d, 0xb8, 0xb0, 0xcd, 0x78, 0x30, 0x40, 0x60, 0x9a, 0x8b,
+		0xe6, 0x84, 0xdb, 0x12, 0xf8, 0x2a, 0x27, 0x77, 0x4a, 0xb0, 0x67,
+		0x65, 0x4b, 0xce, 0x38, 0x32, 0xc2, 0xd7, 0x6f, 0x8f, 0x6f, 0x5d,
+		0xaf, 0xc0, 0x8d, 0x93, 0x39, 0xd4, 0xee, 0xf6, 0x76, 0x57, 0x33,
+		0x36, 0xa5, 0xc5, 0x1e, 0xb6, 0xf9, 0x46, 0xb3, 0x1d,
+	}
+	publicKey := []byte{
+		0x7d, 0x4d, 0x0e, 0x7f, 0x61, 0x53, 0xa6, 0x9b, 0x62, 0x42, 0xb5,
+		0x22, 0xab, 0xbe, 0xe6, 0x85, 0xfd, 0xa4, 0x42, 0x0f, 0x88, 0x34,
+		0xb1, 0x08, 0xc3, 0xbd, 0xae, 0x36, 0x9e, 0xf5, 0x49, 0xfa}
+
+	err = VerifyWithChecks(publicKey, msg2, sig2)
+	require.ErrorIs(t, err, ErrSignatureNotCanonical)
+}
+
+// Test non-canonical R
+func TestEdDSAVerifyNonCanonicalR(t *testing.T) {
+	nonCanonicalR := []byte{0xef, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}
+
+	suite := edwards25519.NewBlakeSHA256Ed25519()
+	randomStream := suite.RandomStream()
+	ed := NewEdDSA(randomStream)
+
+	msg := random.Bits(256, true, randomStream)
+
+	sig, err := ed.Sign(msg)
+	require.Nil(t, err)
+	require.Nil(t, Verify(ed.Public, msg, sig))
+
+	for i := range 32 {
+		sig[i] = nonCanonicalR[i]
+	}
+	err = Verify(ed.Public, msg, sig)
+	require.ErrorIs(t, err, ErrPointRNotCanonical)
+}
+
+// Test non-canonical keys
+func TestEdDSAVerifyNonCanonicalPK(t *testing.T) {
+	nonCanonicalPk := []byte{0xef, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}
+
+	suite := edwards25519.NewBlakeSHA256Ed25519()
+	randomStream := suite.RandomStream()
+	ed := NewEdDSA(randomStream)
+
+	msg := random.Bits(256, true, randomStream)
+
+	sig, err := ed.Sign(msg)
+	require.Nil(t, err)
+	require.Nil(t, Verify(ed.Public, msg, sig))
+
+	err = VerifyWithChecks(nonCanonicalPk, msg, sig)
+	require.ErrorIs(t, err, ErrPKNotCanonical)
+}
+
+// Test for small order R
+func TestEdDSAVerifySmallOrderR(t *testing.T) {
+	smallOrderR := []byte{0xc7, 0x17, 0x6a, 0x70, 0x3d, 0x4d, 0xd8, 0x4f, 0xba, 0x3c, 0x0b,
+		0x76, 0x0d, 0x10, 0x67, 0x0f, 0x2a, 0x20, 0x53, 0xfa, 0x2c, 0x39,
+		0xcc, 0xc6, 0x4e, 0xc7, 0xfd, 0x77, 0x92, 0xac, 0x03, 0x7a}
+
+	suite := edwards25519.NewBlakeSHA256Ed25519()
+	randomStream := suite.RandomStream()
+	ed := NewEdDSA(randomStream)
+
+	msg := random.Bits(256, true, randomStream)
+
+	sig, err := ed.Sign(msg)
+	require.Nil(t, err)
+	require.Nil(t, Verify(ed.Public, msg, sig))
+
+	for i := range 32 {
+		sig[i] = smallOrderR[i]
+	}
+
+	err = Verify(ed.Public, msg, sig)
+	require.ErrorIs(t, err, ErrPointRSmallOrder)
+}
+
+// Test for small order public key
+func TestEdDSAVerifySmallOrderPK(t *testing.T) {
+	smallOrderPk := []byte{0xc7, 0x17, 0x6a, 0x70, 0x3d, 0x4d, 0xd8, 0x4f, 0xba, 0x3c, 0x0b,
+		0x76, 0x0d, 0x10, 0x67, 0x0f, 0x2a, 0x20, 0x53, 0xfa, 0x2c, 0x39,
+		0xcc, 0xc6, 0x4e, 0xc7, 0xfd, 0x77, 0x92, 0xac, 0x03, 0x7a}
+
+	suite := edwards25519.NewBlakeSHA256Ed25519()
+	randomStream := suite.RandomStream()
+	ed := NewEdDSA(randomStream)
+
+	msg := random.Bits(256, true, randomStream)
+
+	sig, err := ed.Sign(msg)
+	require.Nil(t, err)
+	require.Nil(t, Verify(ed.Public, msg, sig))
+
+	err = ed.Public.UnmarshalBinary(smallOrderPk)
+	require.Nil(t, err)
+
+	err = Verify(ed.Public, msg, sig)
+	require.ErrorIs(t, err, ErrPKSmallOrder)
+}
+
 // Test the property of a EdDSA signature
 func TestEdDSASigningRandom(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping slow tests in -short mode")
+	}
 	suite := edwards25519.NewBlakeSHA256Ed25519()
 
 	for i := 0.0; i < 10000; i++ {
@@ -131,7 +277,7 @@ func ConstantStream(buff []byte) cipher.Stream {
 }
 
 // XORKexStream implements the cipher.Stream interface
-func (cs *constantStream) XORKeyStream(dst, src []byte) {
+func (cs *constantStream) XORKeyStream(dst, _ []byte) {
 	copy(dst, cs.seed)
 }
 
@@ -193,7 +339,7 @@ func TestGolden(t *testing.T) {
 		sig2, err := ed.Sign(msg)
 		assert.Nil(t, err)
 
-		if !bytes.Equal(sig, sig2[:]) {
+		if !bytes.Equal(sig, sig2) {
 			t.Errorf("different signature result on line %d: %x vs %x", lineNo, sig, sig2)
 		}
 
@@ -202,5 +348,47 @@ func TestGolden(t *testing.T) {
 
 	if err := scanner.Err(); err != nil {
 		t.Fatalf("error reading test data: %s", err)
+	}
+}
+
+// Test vectors from: https://github.com/C2SP/wycheproof/blob/0d2dab394df1eb05b0865977f7633d010a98bccd/testvectors_v1/ed25519_test.json
+func TestWycheProof(t *testing.T) {
+	// Open Json and parse content
+	jsonFile, err := os.Open("testdata/ed25519_test.json")
+	require.NoError(t, err)
+	defer jsonFile.Close()
+
+	jsonByte, err := io.ReadAll(jsonFile)
+	require.NoError(t, err)
+
+	var wycheproofTestData wycheproof.TestV1
+	err = json.Unmarshal(jsonByte, &wycheproofTestData)
+	require.NoError(t, err)
+
+	// Prepare instance
+	suite := edwards25519.NewBlakeSHA256Ed25519()
+	pk := suite.Point()
+
+	// Go over every tests
+	for _, testGroup := range wycheproofTestData.TestGroups {
+		pkBytes, err := hex.DecodeString(testGroup.Pk.PK)
+		require.NoError(t, err)
+
+		err = pk.UnmarshalBinary(pkBytes)
+		require.NoError(t, err)
+
+		for _, test := range testGroup.Tests {
+			sigByte, err := hex.DecodeString(test.Sig)
+			require.NoError(t, err)
+			msgByte, err := hex.DecodeString(test.Msg)
+			require.NoError(t, err)
+			err = Verify(pk, msgByte, sigByte)
+
+			if test.Result == "valid" {
+				require.NoError(t, err)
+			} else {
+				require.NotNil(t, err)
+			}
+		}
 	}
 }

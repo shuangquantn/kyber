@@ -1,3 +1,21 @@
+//go:build !constantTime
+
+// Package bn256 implements a particular bilinear group.
+//
+// Bilinear groups are the basis of many of the new cryptographic protocols that
+// have been proposed over the past decade. They consist of a triplet of groups
+// (G₁, G₂ and GT) such that there exists a function e(g₁ˣ,g₂ʸ)=gTˣʸ (where gₓ
+// is a generator of the respective group). That function is called a pairing
+// function.
+//
+// This package specifically implements the Optimal Ate pairing over a 256-bit
+// Barreto-Naehrig curve as described in
+// http://cryptojedi.org/papers/dclxvi-20100714.pdf. Its output is compatible
+// with the implementation described in that paper.
+//
+// This package previously claimed to operate at a 128-bit security level.
+// However, recent improvements in attacks mean that is no longer true. See
+// https://moderncrypto.org/mail-archive/curves/2016/000740.html.
 package bn256
 
 import (
@@ -8,9 +26,9 @@ import (
 	"reflect"
 
 	"go.dedis.ch/fixbuf"
-	"go.dedis.ch/kyber/v3"
-	"go.dedis.ch/kyber/v3/util/random"
-	"go.dedis.ch/kyber/v3/xof/blake2xb"
+	"go.dedis.ch/kyber/v4"
+	"go.dedis.ch/kyber/v4/util/random"
+	"go.dedis.ch/kyber/v4/xof/blake2xb"
 )
 
 // Suite implements the pairing.Suite interface for the BN256 bilinear pairing.
@@ -33,21 +51,21 @@ func NewSuite() *Suite {
 // NewSuiteG1 returns a G1 suite.
 func NewSuiteG1() *Suite {
 	s := NewSuite()
-	s.commonSuite.Group = &groupG1{commonSuite: &commonSuite{}}
+	s.Group = &groupG1{commonSuite: &commonSuite{}}
 	return s
 }
 
 // NewSuiteG2 returns a G2 suite.
 func NewSuiteG2() *Suite {
 	s := NewSuite()
-	s.commonSuite.Group = &groupG2{commonSuite: &commonSuite{}}
+	s.Group = &groupG2{commonSuite: &commonSuite{}}
 	return s
 }
 
 // NewSuiteGT returns a GT suite.
 func NewSuiteGT() *Suite {
 	s := NewSuite()
-	s.commonSuite.Group = &groupGT{commonSuite: &commonSuite{}}
+	s.Group = &groupGT{commonSuite: &commonSuite{}}
 	return s
 }
 
@@ -79,21 +97,22 @@ func (s *Suite) GT() kyber.Group {
 // Pair takes the points p1 and p2 in groups G1 and G2, respectively, as input
 // and computes their pairing in GT.
 func (s *Suite) Pair(p1 kyber.Point, p2 kyber.Point) kyber.Point {
-	return s.GT().Point().(*pointGT).Pair(p1, p2)
+	gt, ok := s.GT().Point().(*pointGT)
+	if !ok {
+		panic("bn256.GT: not a pointGT")
+	}
+	return gt.Pair(p1, p2)
 }
 
-// Not used other than for reflect.TypeOf()
-var aScalar kyber.Scalar
-var aPoint kyber.Point
-var aPointG1 pointG1
-var aPointG2 pointG2
-var aPointGT pointGT
+func (s *Suite) ValidatePairing(p1, p2, inv1, inv2 kyber.Point) bool {
+	return s.Pair(p1, p2).Equal(s.Pair(inv1, inv2))
+}
 
-var tScalar = reflect.TypeOf(&aScalar).Elem()
-var tPoint = reflect.TypeOf(&aPoint).Elem()
-var tPointG1 = reflect.TypeOf(&aPointG1).Elem()
-var tPointG2 = reflect.TypeOf(&aPointG2).Elem()
-var tPointGT = reflect.TypeOf(&aPointGT).Elem()
+var tScalar = reflect.TypeFor[kyber.Scalar]()
+var tPoint = reflect.TypeFor[kyber.Point]()
+var tPointG1 = reflect.TypeFor[pointG1]()
+var tPointG2 = reflect.TypeFor[pointG2]()
+var tPointGT = reflect.TypeFor[pointGT]()
 
 type commonSuite struct {
 	s cipher.Stream
@@ -102,7 +121,7 @@ type commonSuite struct {
 }
 
 // New implements the kyber.Encoding interface.
-func (c *commonSuite) New(t reflect.Type) interface{} {
+func (c *commonSuite) New(t reflect.Type) any {
 	if c.Group == nil {
 		panic("cannot create Point from NewGroup - please use bn256.NewGroupG1")
 	}
@@ -125,13 +144,13 @@ func (c *commonSuite) New(t reflect.Type) interface{} {
 }
 
 // Read is the default implementation of kyber.Encoding interface Read.
-func (c *commonSuite) Read(r io.Reader, objs ...interface{}) error {
+func (c *commonSuite) Read(r io.Reader, objs ...any) error {
 	return fixbuf.Read(r, c, objs...)
 }
 
 // Write is the default implementation of kyber.Encoding interface Write.
-func (c *commonSuite) Write(w io.Writer, objs ...interface{}) error {
-	return fixbuf.Write(w, objs)
+func (c *commonSuite) Write(w io.Writer, objs ...any) error {
+	return fixbuf.Write(w, objs...)
 }
 
 // Hash returns a newly instantiated sha256 hash function.

@@ -1,7 +1,6 @@
 // Copyright 2013 The Go Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
-
 package edwards25519
 
 import (
@@ -10,13 +9,17 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
-	"math/big"
 
-	"go.dedis.ch/kyber/v3"
-	"go.dedis.ch/kyber/v3/group/internal/marshalling"
-	"go.dedis.ch/kyber/v3/group/mod"
-	"go.dedis.ch/kyber/v3/util/random"
+	"go.dedis.ch/kyber/v4/compatible"
+	"go.dedis.ch/kyber/v4/compatible/compatiblemod"
+
+	"go.dedis.ch/kyber/v4"
+	"go.dedis.ch/kyber/v4/group/internal/marshalling"
+	"go.dedis.ch/kyber/v4/group/mod"
+	"go.dedis.ch/kyber/v4/util/random"
 )
+
+var ErrTypeCast = errors.New("invalid type cast")
 
 // This code is a port of the public domain, "ref10" implementation of ed25519
 // from SUPERCOP. More information at https://bench.cr.yp.to/supercop.html.
@@ -24,6 +27,7 @@ import (
 // The scalars are GF(2^252 + 27742317777372353535851937790883648493).
 
 var marshalScalarID = [8]byte{'e', 'd', '.', 's', 'c', 'a', 'l', 'a'}
+var defaultEndianess = kyber.LittleEndian
 
 type scalar struct {
 	v [32]byte
@@ -32,13 +36,21 @@ type scalar struct {
 // Equality test for two Scalars derived from the same Group
 func (s *scalar) Equal(s2 kyber.Scalar) bool {
 	v1 := s.v[:]
-	v2 := s2.(*scalar).v[:]
+	s2Scalar, ok := s2.(*scalar)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	v2 := s2Scalar.v[:]
 	return subtle.ConstantTimeCompare(v1, v2) != 0
 }
 
 // Set equal to another Scalar a
 func (s *scalar) Set(a kyber.Scalar) kyber.Scalar {
-	s.v = a.(*scalar).v
+	aScalar, ok := a.(*scalar)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	s.v = aScalar.v
 	return s
 }
 
@@ -60,7 +72,7 @@ func (s *scalar) SetInt64(v int64) kyber.Scalar {
 }
 
 func (s *scalar) toInt() *mod.Int {
-	return mod.NewIntBytes(s.v[:], primeOrder, mod.LittleEndian)
+	return mod.NewIntBytes(s.v[:], primeOrder, defaultEndianess)
 }
 
 // Set to the additive identity (0)
@@ -77,13 +89,29 @@ func (s *scalar) One() kyber.Scalar {
 
 // Set to the modular sum of scalars a and b
 func (s *scalar) Add(a, b kyber.Scalar) kyber.Scalar {
-	scAdd(&s.v, &a.(*scalar).v, &b.(*scalar).v)
+	aScalar, ok := a.(*scalar)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	bScalar, ok := b.(*scalar)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	scAdd(&s.v, &aScalar.v, &bScalar.v)
 	return s
 }
 
 // Set to the modular difference a - b
 func (s *scalar) Sub(a, b kyber.Scalar) kyber.Scalar {
-	scSub(&s.v, &a.(*scalar).v, &b.(*scalar).v)
+	aScalar, ok := a.(*scalar)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	bScalar, ok := b.(*scalar)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	scSub(&s.v, &aScalar.v, &bScalar.v)
 	return s
 }
 
@@ -91,13 +119,25 @@ func (s *scalar) Sub(a, b kyber.Scalar) kyber.Scalar {
 func (s *scalar) Neg(a kyber.Scalar) kyber.Scalar {
 	var z scalar
 	z.Zero()
-	scSub(&s.v, &z.v, &a.(*scalar).v)
+	aScalar, ok := a.(*scalar)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	scSub(&s.v, &z.v, &aScalar.v)
 	return s
 }
 
 // Set to the modular product of scalars a and b
 func (s *scalar) Mul(a, b kyber.Scalar) kyber.Scalar {
-	scMul(&s.v, &a.(*scalar).v, &b.(*scalar).v)
+	aScalar, ok := a.(*scalar)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	bScalar, ok := b.(*scalar)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	scMul(&s.v, &aScalar.v, &bScalar.v)
 	return s
 }
 
@@ -105,7 +145,11 @@ func (s *scalar) Mul(a, b kyber.Scalar) kyber.Scalar {
 func (s *scalar) Div(a, b kyber.Scalar) kyber.Scalar {
 	var i scalar
 	i.Inv(b)
-	scMul(&s.v, &a.(*scalar).v, &i.v)
+	aScalar, ok := a.(*scalar)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	scMul(&s.v, &aScalar.v, &i.v)
 	return s
 }
 
@@ -113,7 +157,7 @@ func (s *scalar) Div(a, b kyber.Scalar) kyber.Scalar {
 func (s *scalar) Inv(a kyber.Scalar) kyber.Scalar {
 	var res scalar
 	res.One()
-	ac := a.(*scalar)
+	ac := a.(*scalar) //nolint:errcheck // Design pattern to emulate generics
 	// Modular inversion in a multiplicative group is a^(phi(m)-1) = a^-1 mod m
 	// Since m is prime, phi(m) = m - 1 => a^(m-2) = a^-1 mod m.
 	// The inverse is computed using the exponentation-and-square algorithm.
@@ -134,13 +178,24 @@ func (s *scalar) Inv(a kyber.Scalar) kyber.Scalar {
 
 // Set to a fresh random or pseudo-random scalar
 func (s *scalar) Pick(rand cipher.Stream) kyber.Scalar {
-	i := mod.NewInt(random.Int(primeOrder, rand), primeOrder)
+	randomInt := random.Int(primeOrder, rand)
+	i := mod.NewInt(randomInt, primeOrder)
 	return s.setInt(i)
 }
 
 // SetBytes s to b, interpreted as a little endian integer.
 func (s *scalar) SetBytes(b []byte) kyber.Scalar {
-	return s.setInt(mod.NewIntBytes(b, primeOrder, mod.LittleEndian))
+	return s.setInt(mod.NewIntBytes(b, primeOrder, defaultEndianess))
+}
+
+// ByteOrder return the byte representation type (big or little endian)
+func (s *scalar) ByteOrder() kyber.ByteOrder {
+	return defaultEndianess
+}
+
+// GroupOrder returns the order of the underlying group
+func (s *scalar) GroupOrder() *compatiblemod.Mod {
+	return primeOrder
 }
 
 // String returns the string representation of this scalar (fixed length of 32 bytes, little endian).
@@ -188,20 +243,22 @@ func (s *scalar) UnmarshalFrom(r io.Reader) (int, error) {
 	return marshalling.ScalarUnmarshalFrom(s, r)
 }
 
-func newScalarInt(i *big.Int) *scalar {
+func newScalarInt(i *compatible.Int) *scalar {
 	s := scalar{}
 	s.setInt(mod.NewInt(i, fullOrder))
 	return &s
 }
 
 // Input:
-//   a[0]+256*a[1]+...+256^31*a[31] = a
-//   b[0]+256*b[1]+...+256^31*b[31] = b
-//   c[0]+256*c[1]+...+256^31*c[31] = c
+//
+//	a[0]+256*a[1]+...+256^31*a[31] = a
+//	b[0]+256*b[1]+...+256^31*b[31] = b
+//	c[0]+256*c[1]+...+256^31*c[31] = c
 //
 // Output:
-//   s[0]+256*s[1]+...+256^31*s[31] = (ab+c) mod l
-//   where l = 2^252 + 27742317777372353535851937790883648493.
+//
+//	s[0]+256*s[1]+...+256^31*s[31] = (ab+c) mod l
+//	where l = 2^252 + 27742317777372353535851937790883648493.
 func scMulAdd(s, a, b, c *[32]byte) {
 	a0 := 2097151 & load3(a[:])
 	a1 := 2097151 & (load4(a[2:]) >> 5)
@@ -630,13 +687,14 @@ func scMulAdd(s, a, b, c *[32]byte) {
 // Hacky scAdd cobbled together rather sub-optimally from scMulAdd.
 //
 // Input:
-//   a[0]+256*a[1]+...+256^31*a[31] = a
-//   c[0]+256*c[1]+...+256^31*c[31] = c
+//
+//	a[0]+256*a[1]+...+256^31*a[31] = a
+//	c[0]+256*c[1]+...+256^31*c[31] = c
 //
 // Output:
-//   s[0]+256*s[1]+...+256^31*s[31] = (a+c) mod l
-//   where l = 2^252 + 27742317777372353535851937790883648493.
 //
+//	s[0]+256*s[1]+...+256^31*s[31] = (a+c) mod l
+//	where l = 2^252 + 27742317777372353535851937790883648493.
 func scAdd(s, a, c *[32]byte) {
 	a0 := 2097151 & load3(a[:])
 	a1 := 2097151 & (load4(a[2:]) >> 5)
@@ -1053,13 +1111,14 @@ func scAdd(s, a, c *[32]byte) {
 // Hacky scSub cobbled together rather sub-optimally from scMulAdd.
 //
 // Input:
-//   a[0]+256*a[1]+...+256^31*a[31] = a
-//   c[0]+256*c[1]+...+256^31*c[31] = c
+//
+//	a[0]+256*a[1]+...+256^31*a[31] = a
+//	c[0]+256*c[1]+...+256^31*c[31] = c
 //
 // Output:
-//   s[0]+256*s[1]+...+256^31*s[31] = (a-c) mod l
-//   where l = 2^252 + 27742317777372353535851937790883648493.
 //
+//	s[0]+256*s[1]+...+256^31*s[31] = (a-c) mod l
+//	where l = 2^252 + 27742317777372353535851937790883648493.
 func scSub(s, a, c *[32]byte) {
 	a0 := 2097151 & load3(a[:])
 	a1 := 2097151 & (load4(a[2:]) >> 5)
@@ -1476,12 +1535,14 @@ func scSub(s, a, c *[32]byte) {
 // Hacky scMul cobbled together rather sub-optimally from scMulAdd.
 //
 // Input:
-//   a[0]+256*a[1]+...+256^31*a[31] = a
-//   b[0]+256*b[1]+...+256^31*b[31] = b
+//
+//	a[0]+256*a[1]+...+256^31*a[31] = a
+//	b[0]+256*b[1]+...+256^31*b[31] = b
 //
 // Output:
-//   s[0]+256*s[1]+...+256^31*s[31] = (ab) mod l
-//   where l = 2^252 + 27742317777372353535851937790883648493.
+//
+//	s[0]+256*s[1]+...+256^31*s[31] = (ab) mod l
+//	where l = 2^252 + 27742317777372353535851937790883648493.
 func scMul(s, a, b *[32]byte) {
 	a0 := 2097151 & load3(a[:])
 	a1 := 2097151 & (load4(a[2:]) >> 5)
@@ -1908,11 +1969,15 @@ func scMul(s, a, b *[32]byte) {
 }
 
 // Input:
-//   s[0]+256*s[1]+...+256^63*s[63] = s
+//
+//	s[0]+256*s[1]+...+256^63*s[63] = s
 //
 // Output:
-//   s[0]+256*s[1]+...+256^31*s[31] = s mod l
-//   where l = 2^252 + 27742317777372353535851937790883648493.
+//
+//	s[0]+256*s[1]+...+256^31*s[31] = s mod l
+//	where l = 2^252 + 27742317777372353535851937790883648493.
+//
+//nolint:unused // May be used later
 func scReduce(out *[32]byte, s *[64]byte) {
 	s0 := 2097151 & load3(s[:])
 	s1 := 2097151 & (load4(s[2:]) >> 5)
@@ -2229,4 +2294,40 @@ func scReduce(out *[32]byte, s *[64]byte) {
 	out[29] = byte(s11 >> 1)
 	out[30] = byte(s11 >> 9)
 	out[31] = byte(s11 >> 17)
+}
+
+// IsCanonical whether the scalar in sb is in the range 0<=s<L as required by RFC8032, Section 5.1.7.
+// Also provides Strong Unforgeability under Chosen Message Attacks (SUF-CMA)
+// See paper https://eprint.iacr.org/2020/823.pdf for definitions and theorems
+// See https://github.com/jedisct1/libsodium/blob/4744636721d2e420f8bbe2d563f31b1f5e682229/src/libsodium/crypto_core/ed25519/ref10/ed25519_ref10.c#L2568
+// for a reference.
+// The method accepts a buffer instead of calling `MarshalBinary` on the receiver since that
+// always returns values modulo `primeOrder`.
+//
+//nolint:lll // Url above
+func (s *scalar) IsCanonical(sb []byte) bool {
+	if len(sb) != 32 {
+		return false
+	}
+
+	if sb[31]&0xf0 == 0 {
+		return true
+	}
+
+	L := primeOrder.Bytes()
+	for i, j := 0, 31; i < j; i, j = i+1, j-1 {
+		L[i], L[j] = L[j], L[i]
+	}
+
+	var c byte
+	var n byte = 1
+
+	for i := 31; i >= 0; i-- {
+		// subtraction might lead to an underflow which needs
+		// to be accounted for in the right shift
+		c |= byte((uint16(sb[i])-uint16(L[i]))>>8) & n
+		n &= byte((uint16(sb[i]) ^ uint16(L[i]) - 1) >> 8)
+	}
+
+	return c != 0
 }

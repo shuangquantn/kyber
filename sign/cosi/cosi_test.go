@@ -7,11 +7,11 @@ import (
 	"hash"
 	"testing"
 
-	"go.dedis.ch/kyber/v3"
-	"go.dedis.ch/kyber/v3/group/edwards25519"
-	"go.dedis.ch/kyber/v3/sign/eddsa"
-	"go.dedis.ch/kyber/v3/util/key"
-	"go.dedis.ch/kyber/v3/xof/blake2xb"
+	"go.dedis.ch/kyber/v4"
+	"go.dedis.ch/kyber/v4/group/edwards25519"
+	"go.dedis.ch/kyber/v4/sign/eddsa"
+	"go.dedis.ch/kyber/v4/util/key"
+	"go.dedis.ch/kyber/v4/xof/blake2xb"
 )
 
 // Specify cipher suite using AES-128, SHA512, and the Edwards25519 curve.
@@ -28,30 +28,56 @@ func (m *cosiSuite) RandomStream() cipher.Stream { return m.r }
 var testSuite = &cosiSuite{edwards25519.NewBlakeSHA256Ed25519(), blake2xb.New(nil)}
 
 func TestCoSi(t *testing.T) {
-	testCoSi(t, 2, 0)
-	testCoSi(t, 5, 0)
-	testCoSi(t, 5, 2)
-	testCoSi(t, 5, 4)
-}
-
-func testCoSi(t *testing.T, n, f int) {
 	message := []byte("Hello World Cosi")
 
 	// Generate key pairs
 	var kps []*key.Pair
-	var privates []kyber.Scalar
-	var publics []kyber.Point
-	for i := 0; i < n; i++ {
+	for range 5 {
 		kp := key.NewKeyPair(testSuite)
 		kps = append(kps, kp)
-		privates = append(privates, kp.Private)
-		publics = append(publics, kp.Public)
+	}
+
+	testCoSi(t, 2, 0, message, kps)
+	testCoSi(t, 5, 0, message, kps)
+	testCoSi(t, 5, 2, message, kps)
+	testCoSi(t, 5, 4, message, kps)
+}
+
+func FuzzCoSi(f *testing.F) {
+	// Generate key pairs
+	var kps []*key.Pair
+	for range 100 {
+		kp := key.NewKeyPair(testSuite)
+		kps = append(kps, kp)
+	}
+
+	f.Fuzz(func(t *testing.T, n, f int, msg []byte) {
+		if (len(msg) < 1) || (len(msg) > 1000) {
+			t.Skip("msg must have byte length between 1 and 1000")
+		}
+		if n < 1 || n > 100 {
+			t.Skip("n must be between 1 and 100")
+		}
+		if f < 0 || f >= n {
+			t.Skip("f must be between 0 and n-1")
+		}
+
+		testCoSi(t, n, f, msg, kps)
+	})
+}
+
+func testCoSi(t *testing.T, n, f int, message []byte, kps []*key.Pair) {
+	var privates []kyber.Scalar
+	var publics []kyber.Point
+	for i := range n {
+		privates = append(privates, kps[i].Private)
+		publics = append(publics, kps[i].Public)
 	}
 
 	// Init masks
 	var masks []*Mask
 	var byteMasks [][]byte
-	for i := 0; i < n-f; i++ {
+	for i := range n - f {
 		m, err := NewMask(testSuite, publics, publics[i])
 		if err != nil {
 			t.Fatal(err)
@@ -63,7 +89,7 @@ func testCoSi(t *testing.T, n, f int) {
 	// Compute commitments
 	var v []kyber.Scalar // random
 	var V []kyber.Point  // commitment
-	for i := 0; i < n-f; i++ {
+	for range n - f {
 		x, X := Commit(testSuite)
 		v = append(v, x)
 		V = append(V, X)
@@ -76,13 +102,13 @@ func testCoSi(t *testing.T, n, f int) {
 	}
 
 	// Set aggregate mask in nodes
-	for i := 0; i < n-f; i++ {
+	for i := range n - f {
 		masks[i].SetMask(aggMask)
 	}
 
 	// Compute challenge
 	var c []kyber.Scalar
-	for i := 0; i < n-f; i++ {
+	for i := range n - f {
 		ci, err := Challenge(testSuite, aggV, masks[i].AggregatePublic, message)
 		if err != nil {
 			t.Fatal(err)
@@ -92,7 +118,7 @@ func testCoSi(t *testing.T, n, f int) {
 
 	// Compute responses
 	var r []kyber.Scalar
-	for i := 0; i < n-f; i++ {
+	for i := range n - f {
 		ri, _ := Response(testSuite, privates[i], v[i], c[i])
 		r = append(r, ri)
 	}
@@ -103,7 +129,7 @@ func testCoSi(t *testing.T, n, f int) {
 		t.Fatal(err)
 	}
 
-	for i := 0; i < n-f; i++ {
+	for i := range n - f {
 		// Sign
 		sig, err := Sign(testSuite, aggV, aggr, masks[i])
 		if err != nil {
@@ -135,20 +161,16 @@ func TestMask(t *testing.T) {
 	n := 17
 
 	// Generate key pairs
-	var kps []*key.Pair
-	var privates []kyber.Scalar
 	var publics []kyber.Point
-	for i := 0; i < n; i++ {
+	for range n {
 		kp := key.NewKeyPair(testSuite)
-		kps = append(kps, kp)
-		privates = append(privates, kp.Private)
 		publics = append(publics, kp.Public)
 	}
 
 	// Init masks and aggregate them
 	var masks []*Mask
 	var aggr []byte
-	for i := 0; i < n; i++ {
+	for i := range n {
 		m, err := NewMask(testSuite, publics, publics[i])
 		if err != nil {
 			t.Fatal(err)
@@ -178,7 +200,7 @@ func TestMask(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for i := 0; i < n; i++ {
+	for i := range n {
 		b, err := masks[0].KeyEnabled(publics[i])
 		if err != nil {
 			t.Fatal(err)

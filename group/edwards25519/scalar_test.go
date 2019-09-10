@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"testing"
 
+	"go.dedis.ch/kyber/v4/group/mod"
+
 	"github.com/stretchr/testify/require"
-	"go.dedis.ch/kyber/v3"
-	"go.dedis.ch/kyber/v3/util/random"
+	"go.dedis.ch/kyber/v4"
+	"go.dedis.ch/kyber/v4/util/random"
 )
 
 // SimpleCTScalar implements the scalar operations only using `ScMulAdd` by
@@ -28,7 +30,7 @@ func (s *SimpleCTScalar) Add(s1, s2 kyber.Scalar) kyber.Scalar {
 	sc1 := s1.(*SimpleCTScalar)
 	sc2 := s2.(*SimpleCTScalar)
 
-	// a * b + c = a * 1 + c
+	// a * b + c is equivalent to a * 1 + c
 	scMulAdd(&s.v, &sc1.v, &one.v, &sc2.v)
 	return s
 }
@@ -37,7 +39,7 @@ func (s *SimpleCTScalar) Mul(s1, s2 kyber.Scalar) kyber.Scalar {
 	sc1 := s1.(*SimpleCTScalar)
 	sc2 := s2.(*SimpleCTScalar)
 
-	// a * b + c = a * b + 0
+	// a * b + c is equivalent to a * b + 0
 	scMulAdd(&s.v, &sc1.v, &sc2.v, &zero.v)
 	return s
 }
@@ -46,7 +48,7 @@ func (s *SimpleCTScalar) Sub(s1, s2 kyber.Scalar) kyber.Scalar {
 	sc1 := s1.(*SimpleCTScalar)
 	sc2 := s2.(*SimpleCTScalar)
 
-	// a * b + c = -1 * a + c
+	// a * b + c is equivalent to -1 * a + c
 	scMulAdd(&s.v, &minusOne.v, &sc1.v, &sc2.v)
 	return s
 
@@ -69,21 +71,21 @@ func newFactoredScalar() kyber.Scalar {
 func (s *factoredScalar) Add(s1, s2 kyber.Scalar) kyber.Scalar {
 	sf1 := s1.(*factoredScalar)
 	sf2 := s2.(*factoredScalar)
-	scAddFact(&s.v, &sf1.v, &sf2.v)
+	scAddFact(&sf1.v, &sf2.v)
 	return s
 }
 
 func (s *factoredScalar) Mul(s1, s2 kyber.Scalar) kyber.Scalar {
 	sf1 := s1.(*factoredScalar)
 	sf2 := s2.(*factoredScalar)
-	scMulFact(&s.v, &sf1.v, &sf2.v)
+	scMulFact(&sf1.v, &sf2.v)
 	return s
 }
 
 func (s *factoredScalar) Sub(s1, s2 kyber.Scalar) kyber.Scalar {
 	sf1 := s1.(*factoredScalar)
 	sf2 := s2.(*factoredScalar)
-	scSubFact(&s.v, &sf1.v, &sf2.v)
+	scSubFact(&sf1.v, &sf2.v)
 	return s
 }
 
@@ -114,6 +116,12 @@ func TestScalar_Marshal(t *testing.T) {
 	require.Equal(t, "ed.scala", fmt.Sprintf("%s", s.MarshalID()))
 }
 
+func TestSetInt(t *testing.T) {
+	am := mod.NewInt64(1, primeOrder)
+	s := new(scalar).setInt(am)
+	require.Equal(t, s, new(scalar).One())
+}
+
 func TestSetBytesLE(t *testing.T) {
 	s := new(scalar)
 	s.SetBytes([]byte{0, 1, 2, 3})
@@ -122,14 +130,14 @@ func TestSetBytesLE(t *testing.T) {
 	}
 }
 
-func testSimple(t *testing.T, new func() kyber.Scalar) {
-	s1 := new()
-	s2 := new()
-	s3 := new()
+func testSimple(t *testing.T, f func() kyber.Scalar) {
+	s1 := f()
+	s2 := f()
+	s3 := f()
 	s1.SetInt64(2)
 	s2.Pick(random.New())
 
-	s22 := new().Add(s2, s2)
+	s22 := f().Add(s2, s2)
 
 	if !s3.Mul(s1, s2).Equal(s22) {
 		t.Fail()
@@ -137,41 +145,41 @@ func testSimple(t *testing.T, new func() kyber.Scalar) {
 
 }
 
-func benchScalarAdd(b *testing.B, new func() kyber.Scalar) {
+func benchScalarAdd(b *testing.B, f func() kyber.Scalar) {
 	var seed = tSuite.XOF([]byte("hello world"))
-	s1 := new()
-	s2 := new()
-	s3 := new()
+	s1 := f()
+	s2 := f()
+	s3 := f()
 	s1.Pick(seed)
 	s2.Pick(seed)
 
-	for i := 0; i < b.N; i++ {
+	for range b.N {
 		s3.Add(s1, s2)
 	}
 }
 
-func benchScalarMul(b *testing.B, new func() kyber.Scalar) {
+func benchScalarMul(b *testing.B, f func() kyber.Scalar) {
 	var seed = tSuite.XOF([]byte("hello world"))
-	s1 := new()
-	s2 := new()
-	s3 := new()
+	s1 := f()
+	s2 := f()
+	s3 := f()
 	s1.Pick(seed)
 	s2.Pick(seed)
 
-	for i := 0; i < b.N; i++ {
+	for range b.N {
 		s3.Mul(s1, s2)
 	}
 }
 
-func benchScalarSub(b *testing.B, new func() kyber.Scalar) {
+func benchScalarSub(b *testing.B, f func() kyber.Scalar) {
 	var seed = tSuite.XOF([]byte("hello world"))
-	s1 := new()
-	s2 := new()
-	s3 := new()
+	s1 := f()
+	s2 := f()
+	s3 := f()
 	s1.Pick(seed)
 	s2.Pick(seed)
 
-	for i := 0; i < b.N; i++ {
+	for range b.N {
 		s3.Sub(s1, s2)
 	}
 }
@@ -192,7 +200,7 @@ func BenchmarkCTScalarSimpleMul(b *testing.B) { benchScalarMul(b, newSimpleCTSca
 
 func BenchmarkCTScalarFactoredMul(b *testing.B) { benchScalarMul(b, newFactoredScalar) }
 
-// substraction
+// subtraction
 
 func BenchmarkCTScalarSub(b *testing.B) { benchScalarSub(b, tSuite.Scalar) }
 
@@ -225,11 +233,9 @@ func doReduction(limbs [24]int64, i int) {
 }
 
 func scReduceLimbs(limbs [24]int64) {
-	//for i in 0..23 {
-	for i := 0; i < 23; i++ {
+	for i := range 23 {
 		doCarryCentered(limbs, i)
 	}
-	//for i in (0..23).filter(|x| x % 2 == 1) {
 	for i := 1; i < 23; i += 2 {
 		doCarryCentered(limbs, i)
 	}
@@ -241,12 +247,10 @@ func scReduceLimbs(limbs [24]int64) {
 	doReduction(limbs, 19)
 	doReduction(limbs, 18)
 
-	//for i in (6..18).filter(|x| x % 2 == 0) {
 	for i := 6; i < 18; i += 2 {
 		doCarryCentered(limbs, i)
 	}
 
-	//  for i in (6..16).filter(|x| x % 2 == 1) {
 	for i := 7; i < 16; i += 2 {
 		doCarryCentered(limbs, i)
 	}
@@ -257,31 +261,27 @@ func scReduceLimbs(limbs [24]int64) {
 	doReduction(limbs, 13)
 	doReduction(limbs, 12)
 
-	//for i in (0..12).filter(|x| x % 2 == 0) {
 	for i := 0; i < 12; i += 2 {
 		doCarryCentered(limbs, i)
 	}
-	//for i in (0..12).filter(|x| x % 2 == 1) {
 	for i := 1; i < 12; i += 2 {
 		doCarryCentered(limbs, i)
 	}
 
 	doReduction(limbs, 12)
 
-	//for i in 0..12 {
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		doCarryUncentered(limbs, i)
 	}
 
 	doReduction(limbs, 12)
 
-	//for i in 0..11 {
-	for i := 0; i < 11; i++ {
+	for i := range 11 {
 		doCarryUncentered(limbs, i)
 	}
 }
 
-func scAddFact(s, a, c *[32]byte) {
+func scAddFact(a, c *[32]byte) {
 	a0 := 2097151 & load3(a[:])
 	a1 := 2097151 & (load4(a[2:]) >> 5)
 	a2 := 2097151 & (load3(a[5:]) >> 2)
@@ -336,7 +336,7 @@ func scAddFact(s, a, c *[32]byte) {
 	scReduceLimbs(limbs)
 }
 
-func scMulFact(s, a, b *[32]byte) {
+func scMulFact(a, b *[32]byte) {
 	a0 := 2097151 & load3(a[:])
 	a1 := 2097151 & (load4(a[2:]) >> 5)
 	a2 := 2097151 & (load3(a[5:]) >> 2)
@@ -403,7 +403,7 @@ func scMulFact(s, a, b *[32]byte) {
 	scReduceLimbs(limbs)
 }
 
-func scSubFact(s, a, c *[32]byte) {
+func scSubFact(a, c *[32]byte) {
 	a0 := 2097151 & load3(a[:])
 	a1 := 2097151 & (load4(a[2:]) >> 5)
 	a2 := 2097151 & (load3(a[5:]) >> 2)

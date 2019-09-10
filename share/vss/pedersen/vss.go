@@ -6,16 +6,16 @@ package vss
 
 import (
 	"bytes"
-	"crypto/cipher"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"reflect"
 
-	"go.dedis.ch/kyber/v3"
-	"go.dedis.ch/kyber/v3/share"
-	"go.dedis.ch/kyber/v3/sign/schnorr"
-	"go.dedis.ch/protobuf"
+	"go.dedis.ch/kyber/v4"
+	"go.dedis.ch/kyber/v4/internal"
+	"go.dedis.ch/kyber/v4/internal/protobuf"
+	"go.dedis.ch/kyber/v4/share"
+	"go.dedis.ch/kyber/v4/sign/schnorr"
 )
 
 // Suite defines the capabilities required by the vss package.
@@ -29,8 +29,7 @@ type Suite interface {
 // Dealer encapsulates for creating and distributing the shares and for
 // replying to any Responses.
 type Dealer struct {
-	suite  Suite
-	reader cipher.Stream
+	suite Suite
 	// long is the longterm key of the Dealer
 	long          kyber.Scalar
 	pub           kyber.Point
@@ -40,7 +39,7 @@ type Dealer struct {
 	verifiers     []kyber.Point
 	hkdfContext   []byte
 	// threshold of shares that is needed to reconstruct the secret
-	t int
+	t uint32
 	// sessionID is a unique identifier for the whole session of the scheme
 	sessionID []byte
 	// list of deals this Dealer has generated
@@ -60,6 +59,53 @@ type Deal struct {
 	Commitments []kyber.Point
 }
 
+// pedersenCompatibleDeal is a struct for Deal used when marshaling
+// to ensure compatibility with Kyber V3.
+type pedersenCompatibleDeal struct {
+	SessionID   []byte
+	SecShare    []byte
+	T           uint32
+	Commitments []kyber.Point
+}
+
+// Marshal marshals a Deal into bytes or return an error if encoding failed.
+// This encoding should always be preferred as it is compatible with Kyber V3.
+func (d *Deal) Marshal() ([]byte, error) {
+	secShareBytes, err := internal.MarshalPriShare(d.SecShare)
+	if err != nil {
+		return nil, err
+	}
+	compatibleDeal := &pedersenCompatibleDeal{
+		SessionID:   d.SessionID,
+		SecShare:    secShareBytes,
+		T:           d.T,
+		Commitments: d.Commitments,
+	}
+	return protobuf.Encode(compatibleDeal)
+}
+
+// Unmarshal unmarshals a Deal from bytes or return an error if decoding failed.
+// This decoding should always be preferred as it is compatible with Kyber V3.
+func (d *Deal) Unmarshal(data []byte, suite Suite) error {
+	compatibleDeal := &pedersenCompatibleDeal{}
+	constructors := make(protobuf.Constructors)
+	constructors[reflect.TypeFor[kyber.Point]()] = func() any { return suite.Point() }
+	err := protobuf.DecodeWithConstructors(data, compatibleDeal, constructors)
+	if err != nil {
+		return err
+	}
+	secShare, err := internal.UnmarshalPriShare(compatibleDeal.SecShare, suite)
+	if err != nil {
+		return err
+	}
+
+	d.SessionID = compatibleDeal.SessionID
+	d.T = compatibleDeal.T
+	d.SecShare = secShare
+	d.Commitments = compatibleDeal.Commitments
+	return nil
+}
+
 // EncryptedDeal contains the deal in a encrypted form only decipherable by the
 // correct recipient. The encryption is performed in a similar manner as what is
 // done in TLS. The dealer generates a temporary key pair, signs it with its
@@ -69,9 +115,7 @@ type EncryptedDeal struct {
 	DHKey []byte
 	// Signature of the DH key by the longterm key of the dealer
 	Signature []byte
-	// Nonce used for the encryption
-	Nonce []byte
-	// AEAD encryption of the deal marshalled by protobuf
+	// AEAD encryption of the deal marshalled
 	Cipher []byte
 }
 
@@ -83,7 +127,7 @@ type Response struct {
 	// Index of the verifier issuing this Response from the new set of nodes
 	Index uint32
 	// false = NO APPROVAL == Complaint , true = APPROVAL
-	Status bool
+	StatusApproved bool
 	// Signature over the whole packet
 	Signature []byte
 }
@@ -113,11 +157,11 @@ type Justification struct {
 
 // NewDealer returns a Dealer capable of leading the secret sharing scheme. It
 // does not have to be trusted by other Verifiers. The security parameter t is
-// the number of shares required to reconstruct the secret. It is HIGHLY
-// RECOMMENDED to use a threshold higher or equal than what the method
-// MinimumT() returns, otherwise it breaks the security assumptions of the whole
-// scheme. It returns an error if the t is less than or equal to 2.
-func NewDealer(suite Suite, longterm, secret kyber.Scalar, verifiers []kyber.Point, t int) (*Dealer, error) {
+// the number of shares required to reconstruct the secret. MinimumT() provides
+// a middle ground between robustness and secrecy. Increasing t will increase
+// the secrecy at the cost of the decreased robustness and vice versa. It
+// returns an error if the t is inferior or equal to 2.
+func NewDealer(suite Suite, longterm, secret kyber.Scalar, verifiers []kyber.Point, t uint32) (*Dealer, error) {
 	d := &Dealer{
 		suite:     suite,
 		long:      longterm,
@@ -146,7 +190,7 @@ func NewDealer(suite Suite, longterm, secret kyber.Scalar, verifiers []kyber.Poi
 	// C = F + G
 	d.deals = make([]*Deal, len(d.verifiers))
 	for i := range d.verifiers {
-		fi := f.Eval(i)
+		fi := f.Eval(uint32(i))
 		d.deals[i] = &Deal{
 			SessionID:   d.sessionID,
 			SecShare:    fi,
@@ -197,7 +241,7 @@ func (d *Dealer) EncryptedDeal(i int) (*EncryptedDeal, error) {
 	}
 
 	nonce := make([]byte, gcm.NonceSize())
-	dealBuff, err := protobuf.Encode(d.deals[i])
+	dealBuff, err := d.deals[i].Marshal()
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +250,6 @@ func (d *Dealer) EncryptedDeal(i int) (*EncryptedDeal, error) {
 	return &EncryptedDeal{
 		DHKey:     dhBytes,
 		Signature: signature,
-		Nonce:     nonce,
 		Cipher:    encrypted,
 	}, nil
 }
@@ -227,14 +270,15 @@ func (d *Dealer) EncryptedDeals() ([]*EncryptedDeal, error) {
 }
 
 // ProcessResponse analyzes the given Response. If it's a valid complaint, then
-// it returns a Justification. This Justification must be broadcasted to every
-// participants. If it's an invalid complaint, it returns an error about the
+// it returns a Justification. This Justification must be broadcast to every
+// participant. If it's an invalid complaint, it returns an error about the
 // complaint. The verifiers will also ignore an invalid Complaint.
 func (d *Dealer) ProcessResponse(r *Response) (*Justification, error) {
 	if err := d.verifyResponse(r); err != nil {
 		return nil, err
 	}
-	if r.Status == StatusApproval {
+	if r.StatusApproved {
+		//nolint:nilnil // Expected behavior
 		return nil, nil
 	}
 
@@ -242,7 +286,7 @@ func (d *Dealer) ProcessResponse(r *Response) (*Justification, error) {
 		SessionID: d.sessionID,
 		// index is guaranteed to be good because of d.verifyResponse before
 		Index: r.Index,
-		Deal:  d.deals[int(r.Index)],
+		Deal:  d.deals[r.Index],
 	}
 	sig, err := schnorr.Sign(d.suite, d.long, j.Hash(d.suite))
 	if err != nil {
@@ -283,7 +327,7 @@ func (d *Dealer) SessionID() []byte {
 // for this DKG protocol round. The caller is expected to call this after a long timeout
 // so each DKG node can still compute its share if enough Deals are valid.
 func (d *Dealer) SetTimeout() {
-	d.Aggregator.timeout = true
+	d.timeout = true
 }
 
 // PrivatePoly returns the private polynomial used to generate the deal. This
@@ -301,7 +345,7 @@ type Verifier struct {
 	longterm    kyber.Scalar
 	pub         kyber.Point
 	dealer      kyber.Point
-	index       int
+	index       uint32
 	verifiers   []kyber.Point
 	hkdfContext []byte
 	*Aggregator
@@ -311,6 +355,7 @@ type Verifier struct {
 //   - its longterm secret key
 //   - the longterm dealer public key
 //   - the list of public key of verifiers. The list MUST include the public key of this Verifier also.
+//
 // The security parameter t of the secret sharing scheme is automatically set to
 // a default safe value. If a different t value is required, it is possible to set
 // it with `verifier.SetT()`.
@@ -319,11 +364,11 @@ func NewVerifier(suite Suite, longterm kyber.Scalar, dealerKey kyber.Point,
 
 	pub := suite.Point().Mul(longterm, nil)
 	var ok bool
-	var index int
+	var index uint32
 	for i, v := range verifiers {
 		if v.Equal(pub) {
 			ok = true
-			index = i
+			index = uint32(i)
 			break
 		}
 	}
@@ -361,23 +406,21 @@ func (v *Verifier) ProcessEncryptedDeal(e *EncryptedDeal) (*Response, error) {
 		return nil, errors.New("vss: verifier got wrong index from deal")
 	}
 
-	t := int(d.T)
-
-	sid, err := sessionID(v.suite, v.dealer, v.verifiers, d.Commitments, t)
+	sid, err := sessionID(v.suite, v.dealer, v.verifiers, d.Commitments, d.T)
 	if err != nil {
 		return nil, err
 	}
 
 	r := &Response{
-		SessionID: sid,
-		Index:     uint32(v.index),
-		Status:    StatusApproval,
+		SessionID:      sid,
+		Index:          uint32(v.index),
+		StatusApproved: StatusApproval,
 	}
 	if err = v.VerifyDeal(d, true); err != nil {
-		r.Status = StatusComplaint
+		r.StatusApproved = StatusComplaint
 	}
 
-	if err == errDealAlreadyProcessed {
+	if errors.Is(err, errDealAlreadyProcessed) {
 		return nil, err
 	}
 
@@ -385,7 +428,7 @@ func (v *Verifier) ProcessEncryptedDeal(e *EncryptedDeal) (*Response, error) {
 		return nil, err
 	}
 
-	if err = v.Aggregator.addResponse(r); err != nil {
+	if err = v.addResponse(r); err != nil {
 		return nil, err
 	}
 	return r, nil
@@ -407,12 +450,13 @@ func (v *Verifier) decryptDeal(e *EncryptedDeal) (*Deal, error) {
 	if err != nil {
 		return nil, err
 	}
-	decrypted, err := gcm.Open(nil, e.Nonce, e.Cipher, v.hkdfContext)
+	nonce := make([]byte, gcm.NonceSize())
+	decrypted, err := gcm.Open(nil, nonce, e.Cipher, v.hkdfContext)
 	if err != nil {
 		return nil, err
 	}
 	deal := &Deal{}
-	err = deal.decode(v.suite, decrypted)
+	err = deal.Unmarshal(decrypted, v.suite)
 	return deal, err
 }
 
@@ -426,10 +470,10 @@ var ErrNoDealBeforeResponse = errors.New("verifier: need to receive deal before 
 // error if it's not a valid response.
 // Call `v.DealCertified()` to check if the whole protocol is finished.
 func (v *Verifier) ProcessResponse(resp *Response) error {
-	if v.Aggregator.deal == nil {
+	if v.deal == nil {
 		return ErrNoDealBeforeResponse
 	}
-	return v.Aggregator.verifyResponse(resp)
+	return v.verifyResponse(resp)
 }
 
 // Commits returns the commitments of the coefficients of the polynomial
@@ -453,7 +497,7 @@ func (v *Verifier) Deal() *Deal {
 // probably means the Dealer is acting maliciously. In order to be sure, call
 // `v.DealCertified()`.
 func (v *Verifier) ProcessJustification(dr *Justification) error {
-	return v.Aggregator.verifyJustification(dr)
+	return v.verifyJustification(dr)
 }
 
 // Key returns the longterm key pair this verifier is using during this protocol
@@ -464,7 +508,7 @@ func (v *Verifier) Key() (kyber.Scalar, kyber.Point) {
 
 // Index returns the index of the verifier in the list of participants used
 // during this run of the protocol.
-func (v *Verifier) Index() int {
+func (v *Verifier) Index() uint32 {
 	return v.index
 }
 
@@ -477,7 +521,7 @@ func (v *Verifier) SessionID() []byte {
 // RecoverSecret recovers the secret shared by a Dealer by gathering at least t
 // Deals from the verifiers. It returns an error if there is not enough Deals or
 // if all Deals don't have the same SessionID.
-func RecoverSecret(suite Suite, deals []*Deal, n, t int) (kyber.Scalar, error) {
+func RecoverSecret(suite Suite, deals []*Deal, n, t uint32) (kyber.Scalar, error) {
 	shares := make([]*share.PriShare, len(deals))
 	for i, deal := range deals {
 		// all sids the same
@@ -495,19 +539,20 @@ func RecoverSecret(suite Suite, deals []*Deal, n, t int) (kyber.Scalar, error) {
 // enough deals were approved. One should call `DealCertified()` after this
 // method in order to know if the deal is valid or the protocol should abort.
 func (v *Verifier) SetTimeout() {
-	v.Aggregator.timeout = true
+	v.timeout = true
 }
 
 // UnsafeSetResponseDKG is an UNSAFE bypass method to allow DKG to use VSS
 // that works on basis of approval only.
 func (v *Verifier) UnsafeSetResponseDKG(idx uint32, approval bool) {
 	r := &Response{
-		SessionID: v.Aggregator.sid,
-		Index:     uint32(idx),
-		Status:    approval,
+		SessionID:      v.sid,
+		Index:          idx,
+		StatusApproved: approval,
 	}
 
-	v.Aggregator.addResponse(r)
+	//nolint:errcheck // Unsafe function
+	v.addResponse(r)
 }
 
 // Aggregator is used to collect all deals, and responses for one protocol run.
@@ -521,12 +566,19 @@ type Aggregator struct {
 	responses map[uint32]*Response
 	sid       []byte
 	deal      *Deal
-	t         int
+	t         uint32
 	badDealer bool
 	timeout   bool
 }
 
-func newAggregator(suite Suite, dealer kyber.Point, verifiers, commitments []kyber.Point, t int, sid []byte) *Aggregator {
+func newAggregator(
+	suite Suite,
+	dealer kyber.Point,
+	verifiers,
+	commitments []kyber.Point,
+	t uint32,
+	sid []byte,
+) *Aggregator {
 	agg := &Aggregator{
 		suite:     suite,
 		dealer:    dealer,
@@ -563,14 +615,14 @@ func (a *Aggregator) VerifyDeal(d *Deal, inclusion bool) error {
 		a.commits = d.Commitments
 		a.sid = d.SessionID
 		a.deal = d
-		a.t = int(d.T)
+		a.t = d.T
 	}
 
-	if !validT(int(d.T), a.verifiers) {
+	if !validT(d.T, a.verifiers) {
 		return errors.New("vss: invalid t received in Deal")
 	}
 
-	if int(d.T) != a.t {
+	if d.T != a.t {
 		return errors.New("vss: incompatible threshold - potential attack")
 	}
 
@@ -579,7 +631,7 @@ func (a *Aggregator) VerifyDeal(d *Deal, inclusion bool) error {
 	}
 
 	fi := d.SecShare
-	if fi.I < 0 || fi.I >= len(a.verifiers) {
+	if fi.I >= uint32(len(a.verifiers)) {
 		return errors.New("vss: index out of bounds in Deal")
 	}
 	// compute fi * G
@@ -599,7 +651,7 @@ func (a *Aggregator) VerifyDeal(d *Deal, inclusion bool) error {
 // should make sure the one it receives from the dealer is consistent. If this
 // method is not called, the first threshold received is considered as the
 // "truth".
-func (a *Aggregator) SetThreshold(t int) {
+func (a *Aggregator) SetThreshold(t uint32) {
 	a.t = t
 }
 
@@ -635,7 +687,7 @@ func (a *Aggregator) verifyJustification(j *Justification) error {
 	if !ok {
 		return errors.New("vss: no complaints received for this justification")
 	}
-	if r.Status != StatusComplaint {
+	if r.StatusApproved {
 		return errors.New("vss: justification received for an approval")
 	}
 
@@ -644,7 +696,7 @@ func (a *Aggregator) verifyJustification(j *Justification) error {
 		a.badDealer = true
 		return err
 	}
-	r.Status = StatusApproval
+	r.StatusApproved = StatusApproval
 	return nil
 }
 
@@ -680,26 +732,26 @@ func (a *Aggregator) Responses() map[uint32]*Response {
 // If the caller previously called `SetTimeout` and `DealCertified()` returns
 // false, the protocol MUST abort as the deal is not and never will be validated.
 func (a *Aggregator) DealCertified() bool {
-	var absentVerifiers int
-	var approvals int
+	var absentVerifiers uint32
+	var approvals uint32
 	var isComplaint bool
 
 	for i := range a.verifiers {
 		if r, ok := a.responses[uint32(i)]; !ok {
 			absentVerifiers++
-		} else if r.Status == StatusComplaint {
-			isComplaint = true
-		} else if r.Status == StatusApproval {
+		} else if r.StatusApproved {
 			approvals++
+		} else {
+			isComplaint = true
 		}
 	}
 	enoughApprovals := approvals >= a.t
-	tooMuchAbsents := absentVerifiers > len(a.verifiers)-a.t
+	tooMuchAbsents := absentVerifiers > uint32(len(a.verifiers))-a.t
 	baseCondition := !a.badDealer && enoughApprovals && !isComplaint
 	if a.timeout {
 		return baseCondition && !tooMuchAbsents
 	}
-	return baseCondition && !(absentVerifiers > 0)
+	return baseCondition && absentVerifiers <= 0
 }
 
 // MissingResponses returns the indexes of the expected but missing responses.
@@ -713,50 +765,49 @@ func (a *Aggregator) MissingResponses() []int {
 	return absents
 }
 
-// MinimumT returns the minimum safe T that is proven to be secure with this
-// protocol. It expects n, the total number of participants.
-// WARNING: Setting a lower T could make
-// the whole protocol insecure. Setting a higher T only makes it harder to
-// reconstruct the secret.
-func MinimumT(n int) int {
-	return (n + 1) / 2
+// MinimumT returns a safe value of T that balances secrecy and robustness.
+// It expects n, the total number of participants.
+// T should be adjusted to your threat model. Setting a lower T decreases the
+// difficulty for an adversary to break secrecy. However, a too large T makes
+// it possible for an adversary to prevent recovery (robustness).
+func MinimumT(n uint32) uint32 {
+	return (n >> 1) + 1
 }
 
-func validT(t int, verifiers []kyber.Point) bool {
-	return t >= 2 && t <= len(verifiers) && int(uint32(t)) == t
-}
-
-func deriveH(suite Suite, verifiers []kyber.Point) kyber.Point {
-	var b bytes.Buffer
-	for _, v := range verifiers {
-		_, _ = v.MarshalTo(&b)
-	}
-	base := suite.Point().Pick(suite.XOF(b.Bytes()))
-	return base
+func validT(t uint32, verifiers []kyber.Point) bool {
+	return t >= 2 && t <= uint32(len(verifiers))
 }
 
 func findPub(verifiers []kyber.Point, idx uint32) (kyber.Point, bool) {
-	iidx := int(idx)
-	if iidx >= len(verifiers) {
+	if idx >= uint32(len(verifiers)) {
 		return nil, false
 	}
-	return verifiers[iidx], true
+	return verifiers[idx], true
 }
 
-func sessionID(suite Suite, dealer kyber.Point, verifiers, commitments []kyber.Point, t int) ([]byte, error) {
+func sessionID(suite Suite, dealer kyber.Point, verifiers, commitments []kyber.Point, t uint32) ([]byte, error) {
 	h := suite.Hash()
-	_, _ = dealer.MarshalTo(h)
+	_, err := dealer.MarshalTo(h)
+	if err != nil {
+		return nil, err
+	}
 
 	for _, v := range verifiers {
-		_, _ = v.MarshalTo(h)
+		_, err = v.MarshalTo(h)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	for _, c := range commitments {
-		_, _ = c.MarshalTo(h)
+		_, err = c.MarshalTo(h)
+		if err != nil {
+			return nil, err
+		}
 	}
-	_ = binary.Write(h, binary.LittleEndian, uint32(t))
 
-	return h.Sum(nil), nil
+	err = binary.Write(h, binary.LittleEndian, t)
+	return h.Sum(nil), err
 }
 
 // Hash returns the Hash representation of the Response
@@ -765,17 +816,8 @@ func (r *Response) Hash(s Suite) []byte {
 	_, _ = h.Write([]byte("response"))
 	_, _ = h.Write(r.SessionID)
 	_ = binary.Write(h, binary.LittleEndian, r.Index)
-	_ = binary.Write(h, binary.LittleEndian, r.Status)
+	_ = binary.Write(h, binary.LittleEndian, r.StatusApproved)
 	return h.Sum(nil)
-}
-
-func (d *Deal) decode(s Suite, buff []byte) error {
-	constructors := make(protobuf.Constructors)
-	var point kyber.Point
-	var secret kyber.Scalar
-	constructors[reflect.TypeOf(&point).Elem()] = func() interface{} { return s.Point() }
-	constructors[reflect.TypeOf(&secret).Elem()] = func() interface{} { return s.Scalar() }
-	return protobuf.DecodeWithConstructors(buff, d, constructors)
 }
 
 // Hash returns the hash of a Justification.
@@ -784,7 +826,7 @@ func (j *Justification) Hash(s Suite) []byte {
 	_, _ = h.Write([]byte("justification"))
 	_, _ = h.Write(j.SessionID)
 	_ = binary.Write(h, binary.LittleEndian, j.Index)
-	buff, _ := protobuf.Encode(j.Deal)
+	buff, _ := j.Deal.Marshal()
 	_, _ = h.Write(buff)
 	return h.Sum(nil)
 }

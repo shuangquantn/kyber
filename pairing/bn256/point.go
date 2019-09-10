@@ -1,3 +1,5 @@
+//go:build !constantTime
+
 package bn256
 
 import (
@@ -8,13 +10,15 @@ import (
 	"io"
 	"math/big"
 
-	"go.dedis.ch/kyber/v3"
-	"go.dedis.ch/kyber/v3/group/mod"
+	"go.dedis.ch/kyber/v4"
+	"go.dedis.ch/kyber/v4/group/mod"
 )
 
 var marshalPointID1 = [8]byte{'b', 'n', '2', '5', '6', '.', 'g', '1'}
 var marshalPointID2 = [8]byte{'b', 'n', '2', '5', '6', '.', 'g', '2'}
 var marshalPointIDT = [8]byte{'b', 'n', '2', '5', '6', '.', 'g', 't'}
+
+var ErrTypeCast = errors.New("invalid type cast")
 
 type pointG1 struct {
 	g *curvePoint
@@ -42,15 +46,22 @@ func (p *pointG1) Base() kyber.Point {
 }
 
 func (p *pointG1) Pick(rand cipher.Stream) kyber.Point {
-	s := mod.NewInt64(0, Order).Pick(rand)
+	s := mod.NewInt64(0, OrderMod).Pick(rand)
 	p.Base()
-	p.g.Mul(p.g, &s.(*mod.Int).V)
+	sInt, ok := s.(*mod.Int)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p.g.Mul(p.g, &sInt.V)
 	return p
 }
 
 func (p *pointG1) Set(q kyber.Point) kyber.Point {
-	x := q.(*pointG1).g
-	p.g.Set(x)
+	qG1, ok := q.(*pointG1)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p.g.Set(qG1.g)
 	return p
 }
 
@@ -62,27 +73,67 @@ func (p *pointG1) Clone() kyber.Point {
 }
 
 func (p *pointG1) EmbedLen() int {
-	panic("bn256.G1: unsupported operation")
+	// 2^255 is ~size of the curve P
+	// minus one byte for randomness
+	// minus one byte for len(data)
+	return (255 - 8 - 8) / 8
 }
 
 func (p *pointG1) Embed(data []byte, rand cipher.Stream) kyber.Point {
-	// XXX: An approach to implement this is:
-	// - Encode data as the x-coordinate of a point on y²=x³+3 where len(data)
-	//   is stored in the least significant byte of x and the rest is being
-	//   filled with random values, i.e., x = rand || data || len(data).
-	// - Use the Tonelli-Shanks algorithm to compute the y-coordinate.
-	// - Convert the new point to Jacobian coordinates and set it as p.
-	panic("bn256.G1: unsupported operation")
+	// How many bytes to embed?
+	dl := min(p.EmbedLen(), len(data))
+
+	for {
+		// Pick a random point, with optional embedded data
+		var b [32]byte
+		rand.XORKeyStream(b[:], b[:])
+		if data != nil {
+			b[0] = byte(dl)       // Encode length in low 8 bits
+			copy(b[1:1+dl], data) // Copy in data to embed
+		}
+		x := new(big.Int).SetBytes(b[:])
+
+		y := deriveY(x)
+		if y != nil {
+			p.g.x = *newGFpFromBigInt(x)
+			p.g.y = *newGFpFromBigInt(y)
+			p.g.z = *newGFp(1)
+			if p.g.IsOnCurve() {
+				return p
+			}
+		}
+	}
 }
 
 func (p *pointG1) Data() ([]byte, error) {
-	panic("bn256.G1: unsupported operation")
+	var b [32]byte
+
+	pgtemp := *p.g
+	pgtemp.MakeAffine()
+	if pgtemp.IsInfinity() {
+		return b[:], nil
+	}
+	tmp := &gfP{}
+	montDecode(tmp, &pgtemp.x)
+	tmp.Marshal(b[:])
+
+	dl := int(b[0]) // extract length byte
+	if dl > p.EmbedLen() {
+		return nil, errors.New("invalid embedded data length")
+	}
+	return b[1 : 1+dl], nil
 }
 
 func (p *pointG1) Add(a, b kyber.Point) kyber.Point {
-	x := a.(*pointG1).g
-	y := b.(*pointG1).g
-	p.g.Add(x, y) // p = a + b
+	aG1, ok := a.(*pointG1)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	bG1, ok := b.(*pointG1)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p.g.Add(aG1.g, bG1.g) // p = a + b
 	return p
 }
 
@@ -92,8 +143,11 @@ func (p *pointG1) Sub(a, b kyber.Point) kyber.Point {
 }
 
 func (p *pointG1) Neg(q kyber.Point) kyber.Point {
-	x := q.(*pointG1).g
-	p.g.Neg(x)
+	qG1, ok := q.(*pointG1)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p.g.Neg(qG1.g)
 	return p
 }
 
@@ -101,15 +155,24 @@ func (p *pointG1) Mul(s kyber.Scalar, q kyber.Point) kyber.Point {
 	if q == nil {
 		q = newPointG1().Base()
 	}
-	t := s.(*mod.Int).V
-	r := q.(*pointG1).g
-	p.g.Mul(r, &t)
+	sInt, ok := s.(*mod.Int)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	qG1, ok := q.(*pointG1)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p.g.Mul(qG1.g, &sInt.V)
 	return p
 }
 
 func (p *pointG1) MarshalBinary() ([]byte, error) {
 	// Clone is required as we change the point
-	p = p.Clone().(*pointG1)
+	p, ok := p.Clone().(*pointG1)
+	if !ok {
+		return nil, ErrTypeCast
+	}
 
 	n := p.ElementSize()
 	// Take a copy so that p is not written to, so calls to MarshalBinary
@@ -192,7 +255,7 @@ func (p *pointG1) ElementSize() int {
 }
 
 func (p *pointG1) String() string {
-	return "bn256.G1:" + p.g.String()
+	return "bn256.G1" + p.g.String()
 }
 
 func (p *pointG1) Hash(m []byte) kyber.Point {
@@ -221,36 +284,32 @@ func (p *pointG1) Hash(m []byte) kyber.Point {
 	return p
 }
 
-// hashes a byte slice into two points on a curve represented by big.Int
+// hashes a byte slice into a curve point represented by two big.Int's
 // ideally we want to do this using gfP, but gfP doesn't have a ModSqrt function
 func hashToPoint(m []byte) (*big.Int, *big.Int) {
-	// we need to convert curveB into a bigInt for our computation
-	intCurveB := new(big.Int)
-	{
-		decodedCurveB := new(gfP)
-		montDecode(decodedCurveB, curveB)
-		bufCurveB := make([]byte, 32)
-		decodedCurveB.Marshal(bufCurveB)
-		intCurveB.SetBytes(bufCurveB)
-	}
-
 	h := sha256.Sum256(m)
 	x := new(big.Int).SetBytes(h[:])
 	x.Mod(x, p)
 
 	for {
-		xxx := new(big.Int).Mul(x, x)
-		xxx.Mul(xxx, x)
-		xxx.Mod(xxx, p)
-
-		t := new(big.Int).Add(xxx, intCurveB)
-		y := new(big.Int).ModSqrt(t, p)
+		y := deriveY(x)
 		if y != nil {
 			return x, y
 		}
 
 		x.Add(x, big.NewInt(1))
 	}
+}
+
+func deriveY(x *big.Int) *big.Int {
+	intCurveB := curveB.BigInt()
+	xxx := new(big.Int).Mul(x, x)
+	xxx.Mul(xxx, x)
+	xxx.Mod(xxx, p)
+
+	t := new(big.Int).Add(xxx, intCurveB)
+	y := new(big.Int).ModSqrt(t, p)
+	return y
 }
 
 type pointG2 struct {
@@ -279,15 +338,22 @@ func (p *pointG2) Base() kyber.Point {
 }
 
 func (p *pointG2) Pick(rand cipher.Stream) kyber.Point {
-	s := mod.NewInt64(0, Order).Pick(rand)
+	s := mod.NewInt64(0, OrderMod).Pick(rand)
 	p.Base()
-	p.g.Mul(p.g, &s.(*mod.Int).V)
+	sInt, ok := s.(*mod.Int)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p.g.Mul(p.g, &sInt.V.Int)
 	return p
 }
 
 func (p *pointG2) Set(q kyber.Point) kyber.Point {
-	x := q.(*pointG2).g
-	p.g.Set(x)
+	qG2, ok := q.(*pointG2)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p.g.Set(qG2.g)
 	return p
 }
 
@@ -302,7 +368,7 @@ func (p *pointG2) EmbedLen() int {
 	panic("bn256.G2: unsupported operation")
 }
 
-func (p *pointG2) Embed(data []byte, rand cipher.Stream) kyber.Point {
+func (p *pointG2) Embed(_ []byte, _ cipher.Stream) kyber.Point {
 	panic("bn256.G2: unsupported operation")
 }
 
@@ -311,9 +377,15 @@ func (p *pointG2) Data() ([]byte, error) {
 }
 
 func (p *pointG2) Add(a, b kyber.Point) kyber.Point {
-	x := a.(*pointG2).g
-	y := b.(*pointG2).g
-	p.g.Add(x, y) // p = a + b
+	aG2, ok := a.(*pointG2)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	bG2, ok := b.(*pointG2)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p.g.Add(aG2.g, bG2.g) // p = a + b
 	return p
 }
 
@@ -323,8 +395,11 @@ func (p *pointG2) Sub(a, b kyber.Point) kyber.Point {
 }
 
 func (p *pointG2) Neg(q kyber.Point) kyber.Point {
-	x := q.(*pointG2).g
-	p.g.Neg(x)
+	qG2, ok := q.(*pointG2)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p.g.Neg(qG2.g)
 	return p
 }
 
@@ -332,16 +407,25 @@ func (p *pointG2) Mul(s kyber.Scalar, q kyber.Point) kyber.Point {
 	if q == nil {
 		q = newPointG2().Base()
 	}
-	t := s.(*mod.Int).V
-	r := q.(*pointG2).g
-	p.g.Mul(r, &t)
+	sInt, ok := s.(*mod.Int)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	t := sInt.V
+	qG2, ok := q.(*pointG2)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p.g.Mul(qG2.g, &t.Int)
 	return p
 }
 
 func (p *pointG2) MarshalBinary() ([]byte, error) {
 	// Clone is required as we change the point during the operation
-	p = p.Clone().(*pointG2)
-
+	p, ok := p.Clone().(*pointG2)
+	if !ok {
+		return nil, ErrTypeCast
+	}
 	n := p.ElementSize()
 	if p.g == nil {
 		p.g = &twistPoint{}
@@ -432,7 +516,7 @@ func (p *pointG2) ElementSize() int {
 }
 
 func (p *pointG2) String() string {
-	return "bn256.G2:" + p.g.String()
+	return "bn256.G2" + p.g.String()
 }
 
 type pointGT struct {
@@ -461,15 +545,22 @@ func (p *pointGT) Base() kyber.Point {
 }
 
 func (p *pointGT) Pick(rand cipher.Stream) kyber.Point {
-	s := mod.NewInt64(0, Order).Pick(rand)
+	s := mod.NewInt64(0, OrderMod).Pick(rand)
 	p.Base()
-	p.g.Exp(p.g, &s.(*mod.Int).V)
+	sInt, ok := s.(*mod.Int)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p.g.Exp(p.g, &sInt.V.Int)
 	return p
 }
 
 func (p *pointGT) Set(q kyber.Point) kyber.Point {
-	x := q.(*pointGT).g
-	p.g.Set(x)
+	qGT, ok := q.(*pointGT)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p.g.Set(qGT.g)
 	return p
 }
 
@@ -484,7 +575,7 @@ func (p *pointGT) EmbedLen() int {
 	panic("bn256.GT: unsupported operation")
 }
 
-func (p *pointGT) Embed(data []byte, rand cipher.Stream) kyber.Point {
+func (p *pointGT) Embed(_ []byte, _ cipher.Stream) kyber.Point {
 	panic("bn256.GT: unsupported operation")
 }
 
@@ -493,9 +584,15 @@ func (p *pointGT) Data() ([]byte, error) {
 }
 
 func (p *pointGT) Add(a, b kyber.Point) kyber.Point {
-	x := a.(*pointGT).g
-	y := b.(*pointGT).g
-	p.g.Mul(x, y)
+	aGT, ok := a.(*pointGT)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	bGT, ok := b.(*pointGT)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p.g.Mul(aGT.g, bGT.g)
 	return p
 }
 
@@ -505,8 +602,11 @@ func (p *pointGT) Sub(a, b kyber.Point) kyber.Point {
 }
 
 func (p *pointGT) Neg(q kyber.Point) kyber.Point {
-	x := q.(*pointGT).g
-	p.g.Conjugate(x)
+	qGT, ok := q.(*pointGT)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p.g.Conjugate(qGT.g)
 	return p
 }
 
@@ -514,9 +614,16 @@ func (p *pointGT) Mul(s kyber.Scalar, q kyber.Point) kyber.Point {
 	if q == nil {
 		q = newPointGT().Base()
 	}
-	t := s.(*mod.Int).V
-	r := q.(*pointGT).g
-	p.g.Exp(r, &t)
+	sInt, ok := s.(*mod.Int)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	t := sInt.V
+	qGT, ok := q.(*pointGT)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p.g.Exp(qGT.g, &t.Int)
 	return p
 }
 
@@ -623,7 +730,7 @@ func (p *pointGT) ElementSize() int {
 }
 
 func (p *pointGT) String() string {
-	return "bn256.GT:" + p.g.String()
+	return "bn256.GT" + p.g.String()
 }
 
 func (p *pointGT) Finalize() kyber.Point {
@@ -633,15 +740,27 @@ func (p *pointGT) Finalize() kyber.Point {
 }
 
 func (p *pointGT) Miller(p1, p2 kyber.Point) kyber.Point {
-	a := p1.(*pointG1).g
-	b := p2.(*pointG2).g
-	p.g.Set(miller(b, a))
+	p1G1, ok := p1.(*pointG1)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p2G2, ok := p2.(*pointG2)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p.g.Set(miller(p2G2.g, p1G1.g))
 	return p
 }
 
 func (p *pointGT) Pair(p1, p2 kyber.Point) kyber.Point {
-	a := p1.(*pointG1).g
-	b := p2.(*pointG2).g
-	p.g.Set(optimalAte(b, a))
+	aG1, ok := p1.(*pointG1)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	bG2, ok := p2.(*pointG2)
+	if !ok {
+		panic(ErrTypeCast)
+	}
+	p.g.Set(optimalAte(bG2.g, aG1.g))
 	return p
 }

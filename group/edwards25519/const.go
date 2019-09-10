@@ -1,33 +1,32 @@
 // Copyright 2013 The Go Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
-
 package edwards25519
 
 import (
-	"math/big"
+	"go.dedis.ch/kyber/v4/compatible"
+	"go.dedis.ch/kyber/v4/compatible/compatiblemod"
 )
 
 // prime modulus of underlying field = 2^255 - 19
-var prime, _ = new(big.Int).SetString("57896044618658097711785492504343953926634992332820282019728792003956564819949", 10)
+var prime, _ = new(compatiblemod.Mod).SetString("57896044618658097711785492504343953926634992332820282019728792003956564819949", 10)
 
 // prime order of base point = 2^252 + 27742317777372353535851937790883648493
-var primeOrder, _ = new(big.Int).SetString("7237005577332262213973186563042994240857116359379907606001950938285454250989", 10)
+var primeOrder, _ = new(compatiblemod.Mod).SetString("7237005577332262213973186563042994240857116359379907606001950938285454250989", 10)
 
 // `l_minus_2` is the order of base point minus two, i.e. 2^252 +
 // 27742317777372353535851937790883648493 - 2, in little-endian form
 // This is needed to compute constant time modular inversion of scalars.
-var lMinus2, _ = new(big.Int).SetString("7237005577332262213973186563042994240857116359379907606001950938285454250987", 10)
+var lMinus2, _ = new(compatible.Int).SetStringM("7237005577332262213973186563042994240857116359379907606001950938285454250987", primeOrder, 10)
 
-// cofactor of the curve, as a ModInt
-var cofactor = new(big.Int).SetInt64(8)
+var cofactor = compatiblemod.NewInt(8)
 
 // order of the full group including the cofactor
-var fullOrder = new(big.Int).Mul(primeOrder, cofactor)
+var fullOrder = compatiblemod.NewModulusProduct(primeOrder.Bytes(), cofactor.Bytes())
 
 // scalar versions of these, usable for multiplication
-var primeOrderScalar = newScalarInt(primeOrder)
-var cofactorScalar = newScalarInt(cofactor)
+var primeOrderScalar = newScalarInt(compatible.FromCompatibleMod(primeOrder))
+var cofactorScalar = new(scalar).SetInt64(8)
 
 // identity point
 var nullPoint = new(point).Null()
@@ -44,6 +43,7 @@ var sqrtM1 = fieldElement{
 	-32595792, -7943725, 9377950, 3500415, 12389472, -272473, -25146209, -2005654, 326686, 11406482,
 }
 
+//nolint:unused // May be used later
 var paramA = fieldElement{
 	486662, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 }
@@ -55,6 +55,7 @@ var baseext = extendedGroupElement{
 	fieldElement{6966464, -2456167, 7033433, 6781840, 28785542, 12262365, -2659449, 13959020, -21013759, -5262166},
 }
 
+//nolint:unused // May be used later
 var bi = [8]preComputedGroupElement{
 	{
 		fieldElement{25967493, -14356035, 29566456, 3660896, -12694345, 4014787, 27544626, -11754271, -6079156, 2047605},
@@ -1444,3 +1445,29 @@ var base = [32][8]preComputedGroupElement{
 		},
 	},
 }
+
+// Ed25519 "weak keys"
+// Copied from https://github.com/jedisct1/libsodium/blob/4744636721d2e420f8bbe2d563f31b1f5e682229/src/libsodium/crypto_core/ed25519/ref10/ed25519_ref10.c#L1130
+// We did not consider `prime` and `prime+1` since they would be discarded because of `IsCanonical` checks
+// TODO: is there a reference to the SUPERCOP ref10 implementation available?
+var weakKeys = [][]byte{
+	/* 0 (order 4) */
+	{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
+	/* 1 (order 1) */
+	{0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
+	/* 2707385501144840649318225287225658788936804267575313519463743609750303402022 (order 8) */
+	{0x26, 0xe8, 0x95, 0x8f, 0xc2, 0xb2, 0x27, 0xb0, 0x45, 0xc3, 0xf4,
+		0x89, 0xf2, 0xef, 0x98, 0xf0, 0xd5, 0xdf, 0xac, 0x05, 0xd3, 0xc6,
+		0x33, 0x39, 0xb1, 0x38, 0x02, 0x88, 0x6d, 0x53, 0xfc, 0x05},
+	/* 55188659117513257062467267217118295137698188065244968500265048394206261417927 (order 8) */
+	{0xc7, 0x17, 0x6a, 0x70, 0x3d, 0x4d, 0xd8, 0x4f, 0xba, 0x3c, 0x0b,
+		0x76, 0x0d, 0x10, 0x67, 0x0f, 0x2a, 0x20, 0x53, 0xfa, 0x2c, 0x39,
+		0xcc, 0xc6, 0x4e, 0xc7, 0xfd, 0x77, 0x92, 0xac, 0x03, 0x7a},
+	/* p-1 (order 2) */
+	{0xec, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f}}

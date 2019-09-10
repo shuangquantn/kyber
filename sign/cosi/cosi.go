@@ -36,14 +36,19 @@ response r_i = v_i + c*a_i and sends it back to the leader.
 P' or a timer has run out. If he has not enough replies he aborts. Finally,
 the leader computes the aggregate response r = \sum{j ∈ P'}(r_j) and publishes
 (V,r,Z) as the signature for the message M.
+
+Note: This package is kept here for historical and research purposes. It
+should not be used in new code as it has been deprecated by the
+bls package, which was in turn deprecated by the bdn package. See
+https://eprint.iacr.org/2018/417.pdf for an attack on CoSi as implemented
+here.
 */
 package cosi
 
 import (
 	"errors"
-	"fmt"
 
-	"go.dedis.ch/kyber/v3"
+	"go.dedis.ch/kyber/v4"
 )
 
 // Commit returns a random scalar v, generated from the given suite,
@@ -57,7 +62,11 @@ func Commit(suite Suite) (v kyber.Scalar, V kyber.Point) {
 
 // AggregateCommitments returns the sum of the given commitments and the
 // bitwise OR of the corresponding masks.
-func AggregateCommitments(suite Suite, commitments []kyber.Point, masks [][]byte) (sum kyber.Point, commits []byte, err error) {
+func AggregateCommitments(
+	suite Suite,
+	commitments []kyber.Point,
+	masks [][]byte,
+) (sum kyber.Point, commits []byte, err error) {
 	if len(commitments) != len(masks) {
 		return nil, nil, errors.New("mismatching lengths of commitment and mask slices")
 	}
@@ -147,7 +156,7 @@ func Sign(suite Suite, commitment kyber.Point, response kyber.Scalar, mask *Mask
 		return nil, errors.New("marshalling of signature failed")
 	}
 	sig := make([]byte, lenSig+mask.Len())
-	copy(sig[:], VB)
+	copy(sig, VB)
 	copy(sig[lenV:lenSig], RB)
 	copy(sig[lenSig:], mask.mask)
 	return sig, nil
@@ -192,7 +201,10 @@ func Verify(suite Suite, publics []kyber.Point, message, sig []byte, policy Poli
 	if err != nil {
 		return err
 	}
-	mask.SetMask(sig[lenRes:])
+	err = mask.SetMask(sig[lenRes:])
+	if err != nil {
+		return err
+	}
 	A := mask.AggregatePublic
 	ABuff, err := A.MarshalBinary()
 	if err != nil {
@@ -255,7 +267,10 @@ func NewMask(suite Suite, publics []kyber.Point, myKey kyber.Point) (*Mask, erro
 		found := false
 		for i, key := range publics {
 			if key.Equal(myKey) {
-				m.SetBit(i, true)
+				err := m.SetBit(i, true)
+				if err != nil {
+					return nil, err
+				}
 				found = true
 				break
 			}
@@ -270,7 +285,7 @@ func NewMask(suite Suite, publics []kyber.Point, myKey kyber.Point) (*Mask, erro
 // Mask returns a copy of the participation bitmask.
 func (m *Mask) Mask() []byte {
 	clone := make([]byte, len(m.mask))
-	copy(clone[:], m.mask)
+	copy(clone, m.mask)
 	return clone
 }
 
@@ -284,7 +299,7 @@ func (m *Mask) Len() int {
 // cosigners 0-7, bits 0-7 of byte 1 correspond to cosigners 8-15, etc.
 func (m *Mask) SetMask(mask []byte) error {
 	if m.Len() != len(mask) {
-		return fmt.Errorf("mismatching mask lengths")
+		return errors.New("mismatching mask lengths")
 	}
 	for i := range m.publics {
 		byt := i >> 3

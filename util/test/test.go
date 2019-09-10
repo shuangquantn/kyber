@@ -3,11 +3,12 @@ package test
 import (
 	"bytes"
 	"crypto/cipher"
+	"github.com/stretchr/testify/require"
 	"testing"
 
-	"go.dedis.ch/kyber/v3"
-	"go.dedis.ch/kyber/v3/util/key"
-	"go.dedis.ch/kyber/v3/util/random"
+	"go.dedis.ch/kyber/v4"
+	"go.dedis.ch/kyber/v4/util/key"
+	"go.dedis.ch/kyber/v4/util/random"
 )
 
 // Suite represents the functionalities that this package can test
@@ -36,7 +37,6 @@ func (ss *suiteStable) RandomStream() cipher.Stream {
 
 func testEmbed(t *testing.T, g kyber.Group, rand cipher.Stream, points *[]kyber.Point,
 	s string) {
-	// println("embedding: ", s)
 	b := []byte(s)
 
 	p := g.Point().Embed(b, rand)
@@ -44,13 +44,8 @@ func testEmbed(t *testing.T, g kyber.Group, rand cipher.Stream, points *[]kyber.
 	if err != nil {
 		t.Errorf("Point extraction failed for %v: %v", p, err)
 	}
-	//println("extracted data (", len(x), " bytes): ", string(x))
-	//println("EmbedLen(): ", g.Point().EmbedLen())
-	max := g.Point().EmbedLen()
-	if max > len(b) {
-		max = len(b)
-	}
-	if !bytes.Equal(append(x, b[max:]...), b) {
+	maxLen := min(g.Point().EmbedLen(), len(b))
+	if !bytes.Equal(append(x, b[maxLen:]...), b) {
 		t.Errorf("Point embedding corrupted the data")
 	}
 
@@ -60,7 +55,7 @@ func testEmbed(t *testing.T, g kyber.Group, rand cipher.Stream, points *[]kyber.
 func testPointSet(t *testing.T, g kyber.Group, rand cipher.Stream) {
 	N := 1000
 	null := g.Point().Null()
-	for i := 0; i < N; i++ {
+	for range N {
 		P1 := g.Point().Pick(rand)
 		P2 := g.Point()
 		P2.Set(P1)
@@ -79,7 +74,7 @@ func testPointSet(t *testing.T, g kyber.Group, rand cipher.Stream) {
 func testPointClone(t *testing.T, g kyber.Group, rand cipher.Stream) {
 	N := 1000
 	null := g.Point().Null()
-	for i := 0; i < N; i++ {
+	for range N {
 		P1 := g.Point().Pick(rand)
 		P2 := P1.Clone()
 		if !P1.Equal(P2) {
@@ -98,7 +93,7 @@ func testScalarSet(t *testing.T, g kyber.Group, rand cipher.Stream) {
 	N := 1000
 	zero := g.Scalar().Zero()
 	one := g.Scalar().One()
-	for i := 0; i < N; i++ {
+	for range N {
 		s1 := g.Scalar().Pick(rand)
 		s2 := g.Scalar().Set(s1)
 		if !s1.Equal(s2) {
@@ -117,7 +112,7 @@ func testScalarClone(t *testing.T, g kyber.Group, rand cipher.Stream) {
 	N := 1000
 	zero := g.Scalar().Zero()
 	one := g.Scalar().One()
-	for i := 0; i < N; i++ {
+	for range N {
 		s1 := g.Scalar().Pick(rand)
 		s2 := s1.Clone()
 		if !s1.Equal(s2) {
@@ -132,41 +127,15 @@ func testScalarClone(t *testing.T, g kyber.Group, rand cipher.Stream) {
 	}
 }
 
-// Apply a generic set of validation tests to a cryptographic Group,
-// using a given source of [pseudo-]randomness.
-//
-// Returns a log of the pseudorandom Points produced in the test,
-// for comparison across alternative implementations
-// that are supposed to be equivalent.
-//
-func testGroup(t *testing.T, g kyber.Group, rand cipher.Stream) []kyber.Point {
-	t.Logf("\nTesting group '%s': %d-byte Point, %d-byte Scalar\n",
-		g.String(), g.PointLen(), g.ScalarLen())
-
-	points := make([]kyber.Point, 0)
-	ptmp := g.Point()
-	stmp := g.Scalar()
-	pzero := g.Point().Null()
-	szero := g.Scalar().Zero()
-	sone := g.Scalar().One()
-
-	// Do a simple Diffie-Hellman test
-	s1 := g.Scalar().Pick(rand)
-	s2 := g.Scalar().Pick(rand)
-	if s1.Equal(szero) {
-		t.Errorf("first secret is scalar zero %v", s1)
-	}
-	if s2.Equal(szero) {
-		t.Errorf("second secret is scalar zero %v", s2)
-	}
-	if s1.Equal(s2) {
-		t.Errorf("not getting unique secrets: picked %s twice", s1)
-	}
-
-	gen := g.Point().Base()
-	points = append(points, gen)
-
+func testSanityCheck(
+	t *testing.T,
+	points []kyber.Point,
+	g kyber.Group,
+	stmp, s1, s2 kyber.Scalar,
+	gen, ptmp kyber.Point,
+) ([]kyber.Point, kyber.Point, kyber.Point, kyber.Point, bool) {
 	// Sanity-check relationship between addition and multiplication
+	pzero := g.Point().Null()
 	p1 := g.Point().Add(gen, gen)
 	p2 := g.Point().Mul(stmp.SetInt64(2), nil)
 	if !p1.Equal(p2) {
@@ -224,23 +193,15 @@ func testGroup(t *testing.T, g kyber.Group, rand cipher.Stream) []kyber.Point {
 	points = append(points, dh1)
 	t.Logf("shared secret = %v", dh1)
 
-	// Test secret inverse to get from dh1 back to p1
-	if primeOrder {
-		ptmp.Mul(g.Scalar().Inv(s2), dh1)
-		if !ptmp.Equal(p1) {
-			t.Errorf("Scalar inverse didn't work: %v != (-)%v (x) %v == %v", p1, s2, dh1, ptmp)
-		}
-	}
+	return points, dh1, p1, p2, primeOrder
+}
 
-	// Zero and One identity secrets
-	//println("dh1^0 = ",ptmp.Mul(dh1, szero).String())
-	if !ptmp.Mul(szero, dh1).Equal(pzero) {
-		t.Errorf("Encryption with secret=0 didn't work: %v (x) %v == %v != %v", szero, dh1, ptmp, pzero)
-	}
-	if !ptmp.Mul(sone, dh1).Equal(dh1) {
-		t.Errorf("Encryption with secret=1 didn't work: %v (x) %v == %v != %[2]v", sone, dh1, ptmp)
-	}
-
+func testHomomorphicIdentities(
+	t *testing.T,
+	primeOrder bool,
+	g kyber.Group,
+	gen, ptmp, p1, p2, dh1 kyber.Point,
+	stmp, s1, s2 kyber.Scalar) {
 	// Additive homomorphic identities
 	ptmp.Add(p1, p2)
 	stmp.Add(s1, s2)
@@ -287,10 +248,20 @@ func testGroup(t *testing.T, g kyber.Group, rand cipher.Stream) []kyber.Point {
 				stmp, s2, st2, s1)
 		}
 	}
+}
 
-	// Test randomly picked points
+func testRandomlyPickedPoint(
+	t *testing.T,
+	primeOrder bool,
+	points []kyber.Point,
+	g kyber.Group,
+	gen, ptmp kyber.Point,
+	stmp kyber.Scalar,
+	rand cipher.Stream,
+) []kyber.Point {
+	pzero := g.Point().Null()
 	last := gen
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		rgen := g.Point().Pick(rand)
 		if rgen.Equal(last) {
 			t.Errorf("Pick() not producing unique points: got %v twice", rgen)
@@ -313,22 +284,19 @@ func testGroup(t *testing.T, g kyber.Group, rand cipher.Stream) []kyber.Point {
 		points = append(points, rgen)
 	}
 
-	// Test embedding data
-	testEmbed(t, g, rand, &points, "Hi!")
-	testEmbed(t, g, rand, &points, "The quick brown fox jumps over the lazy dog")
+	return points
+}
 
-	// Test verifiable secret sharing
-
-	// Test encoding and decoding
+func testEncodingDecoding(t *testing.T, g kyber.Group, ptmp kyber.Point, stmp kyber.Scalar, rand cipher.Stream) {
 	buf := new(bytes.Buffer)
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		buf.Reset()
 		s := g.Scalar().Pick(rand)
 		if _, err := s.MarshalTo(buf); err != nil {
-			t.Errorf("encoding of secret fails: " + err.Error())
+			t.Errorf("encoding of secret fails: %s", err.Error())
 		}
 		if _, err := stmp.UnmarshalFrom(buf); err != nil {
-			t.Errorf("decoding of secret fails: " + err.Error())
+			t.Errorf("decoding of secret fails: %s", err.Error())
 		}
 		if !stmp.Equal(s) {
 			t.Errorf("decoding produces different secret than encoded")
@@ -337,15 +305,82 @@ func testGroup(t *testing.T, g kyber.Group, rand cipher.Stream) []kyber.Point {
 		buf.Reset()
 		p := g.Point().Pick(rand)
 		if _, err := p.MarshalTo(buf); err != nil {
-			t.Errorf("encoding of point fails: " + err.Error())
+			t.Errorf("encoding of point fails: %s", err.Error())
 		}
 		if _, err := ptmp.UnmarshalFrom(buf); err != nil {
-			t.Errorf("decoding of point fails: " + err.Error())
+			t.Errorf("decoding of point fails: %s", err.Error())
 		}
 		if !ptmp.Equal(p) {
 			t.Errorf("decoding produces different point than encoded")
 		}
 	}
+}
+
+// Apply a generic set of validation tests to a cryptographic Group,
+// using a given source of [pseudo-]randomness.
+//
+// Returns a log of the pseudorandom Points produced in the test,
+// for comparison across alternative implementations
+// that are supposed to be equivalent.
+func testGroup(t *testing.T, g kyber.Group, rand cipher.Stream) []kyber.Point {
+	t.Logf("\nTesting group '%s': %d-byte Point, %d-byte Scalar\n",
+		g.String(), g.PointLen(), g.ScalarLen())
+
+	points := make([]kyber.Point, 0)
+	ptmp := g.Point()
+	stmp := g.Scalar()
+	pzero := g.Point().Null()
+	szero := g.Scalar().Zero()
+	sone := g.Scalar().One()
+
+	// Do a simple Diffie-Hellman test
+	s1 := g.Scalar().Pick(rand)
+	s2 := g.Scalar().Pick(rand)
+	if s1.Equal(szero) {
+		t.Errorf("first secret is scalar zero %v", s1)
+	}
+	if s2.Equal(szero) {
+		t.Errorf("second secret is scalar zero %v", s2)
+	}
+	if s1.Equal(s2) {
+		t.Errorf("not getting unique secrets: picked %s twice", s1)
+	}
+
+	gen := g.Point().Base()
+	points = append(points, gen)
+
+	// Sanity-check relationship between addition and multiplication
+	points, dh1, p1, p2, primeOrder := testSanityCheck(t, points, g, stmp, s1, s2, gen, ptmp)
+
+	// Test secret inverse to get from dh1 back to p1
+	if primeOrder {
+		ptmp.Mul(g.Scalar().Inv(s2), dh1)
+		if !ptmp.Equal(p1) {
+			t.Errorf("Scalar inverse didn't work: %v != (-)%v (x) %v == %v", p1, s2, dh1, ptmp)
+		}
+	}
+
+	// Zero and One identity secrets
+	if !ptmp.Mul(szero, dh1).Equal(pzero) {
+		t.Errorf("Encryption with secret=0 didn't work: %v (x) %v == %v != %v", szero, dh1, ptmp, pzero)
+	}
+	if !ptmp.Mul(sone, dh1).Equal(dh1) {
+		t.Errorf("Encryption with secret=1 didn't work: %v (x) %v == %v != %[2]v", sone, dh1, ptmp)
+	}
+
+	// homomorphic identities
+	testHomomorphicIdentities(t, primeOrder, g, gen, ptmp, p1, p2, dh1, stmp, s1, s2)
+
+	// Test randomly picked points
+	points = testRandomlyPickedPoint(t, primeOrder, points, g, gen, ptmp, stmp, rand)
+
+	// Test embedding data
+	testEmbed(t, g, rand, &points, "Hi!")
+	testEmbed(t, g, rand, &points, "The quick brown fox jumps over the lazy dog")
+
+	// Test verifiable secret sharing
+	// Test encoding and decoding
+	testEncodingDecoding(t, g, ptmp, stmp, rand)
 
 	// Test that we can marshal/ unmarshal null point
 	pzero = g.Point().Null()
@@ -394,12 +429,9 @@ func SuiteTest(t *testing.T, suite suite) {
 	// Try hashing something
 	h := suite.Hash()
 	l := h.Size()
-	//println("HashLen: ", l)
 
 	_, _ = h.Write([]byte("abc"))
 	hb := h.Sum(nil)
-	//println("Hash:")
-	//println(hex.Dump(hb))
 	if h.Size() != l || len(hb) != l {
 		t.Errorf("inconsistent hash output length: %v vs %v vs %v", l, h.Size(), len(hb))
 	}
@@ -407,9 +439,8 @@ func SuiteTest(t *testing.T, suite suite) {
 	// Generate some pseudorandom bits
 	x := suite.XOF(hb)
 	sb := make([]byte, 128)
-	x.Read(sb)
-	//fmt.Println("Stream:")
-	//fmt.Println(hex.Dump(sb))
+	_, err := x.Read(sb)
+	require.NoError(t, err)
 
 	// Test if it generates two fresh keys
 	p1 := key.NewKeyPair(suite)

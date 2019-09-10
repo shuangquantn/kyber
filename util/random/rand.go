@@ -3,9 +3,15 @@
 package random
 
 import (
+	"bytes"
 	"crypto/cipher"
 	"crypto/rand"
-	"math/big"
+	"crypto/sha256"
+	"io"
+
+	"go.dedis.ch/kyber/v4/compatible"
+	"go.dedis.ch/kyber/v4/compatible/compatiblemod"
+	"go.dedis.ch/kyber/v4/xof/blake2xb"
 )
 
 // Bits chooses a uniform random BigInt with a given maximum BitLen.
@@ -28,12 +34,12 @@ func Bits(bitlen uint, exact bool, rand cipher.Stream) []byte {
 }
 
 // Int chooses a uniform random big.Int less than a given modulus
-func Int(mod *big.Int, rand cipher.Stream) *big.Int {
-	bitlen := uint(mod.BitLen())
-	i := new(big.Int)
+func Int(mod *compatiblemod.Mod, rand cipher.Stream) *compatible.Int {
+	bitLength := uint(mod.BitLen())
+	i := new(compatible.Int)
 	for {
-		i.SetBytes(Bits(bitlen, false, rand))
-		if i.Sign() > 0 && i.Cmp(mod) < 0 {
+		_, err := i.SetBytesWithCheck(Bits(bitLength, false, rand), mod)
+		if err == nil {
 			return i
 		}
 	}
@@ -45,34 +51,53 @@ func Bytes(b []byte, rand cipher.Stream) {
 }
 
 type randstream struct {
+	Readers []io.Reader
 }
 
 func (r *randstream) XORKeyStream(dst, src []byte) {
-	// This function works only on local data, so it is
-	// safe against race conditions, as long as crypto/rand
-	// is as well. (It is.)
 
 	l := len(dst)
 	if len(src) != l {
 		panic("XORKeyStream: mismatched buffer lengths")
 	}
 
-	buf := make([]byte, l)
-	n, err := rand.Read(buf)
-	if err != nil {
-		panic(err)
-	}
-	if n < len(buf) {
-		panic("short read on infinite random stream!?")
+	// readerBytes is how many bytes we expect from each source
+	readerBytes := 32
+
+	// try to read readerBytes bytes from all readers and write them in a buffer
+	var b bytes.Buffer
+	var errors []string
+	buff := make([]byte, readerBytes)
+	for _, reader := range r.Readers {
+		n, err := io.ReadFull(reader, buff)
+		if err != nil {
+			errors = append(errors, err.Error())
+		}
+		b.Write(buff[:n])
 	}
 
-	for i := 0; i < l; i++ {
-		dst[i] = src[i] ^ buf[i]
+	// we are ok with few sources being insecure (i.e., providing less than
+	// readerBytes bytes), but not all of them
+	if len(errors) == len(r.Readers) {
+		panic(errors)
 	}
+
+	// create the XOF output, with hash of collected data as seed
+	h := sha256.New()
+	h.Write(b.Bytes())
+	seed := h.Sum(nil)
+	blake2 := blake2xb.New(seed)
+	blake2.XORKeyStream(dst, src)
 }
 
-// New returns a new cipher.Stream that gets random data from Go's crypto/rand package.
+// New returns a new cipher.Stream that gets random data from the given
+// readers. If no reader was provided, Go's crypto/rand package is used.
+// Otherwise, for each source, 32 bytes are read. They are concatenated and
+// then hashed, and the resulting hash is used as a seed to a PRNG.
 // The resulting cipher.Stream can be used in multiple threads.
-func New() cipher.Stream {
-	return &randstream{}
+func New(readers ...io.Reader) cipher.Stream {
+	if len(readers) == 0 {
+		readers = []io.Reader{rand.Reader}
+	}
+	return &randstream{readers}
 }

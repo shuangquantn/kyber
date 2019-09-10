@@ -1,4 +1,4 @@
-// +build amd64,!generic arm64,!generic
+//go:build ((amd64 && !generic) || (arm64 && !generic)) && !constantTime
 
 package bn256
 
@@ -9,9 +9,10 @@ import (
 	"golang.org/x/sys/cpu"
 )
 
+//nolint:unused // False positive
 var hasBMI2 = cpu.X86.HasBMI2
 
-// go:noescape
+//go:noescape
 func gfpNeg(c, a *gfP)
 
 //go:noescape

@@ -6,16 +6,16 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.dedis.ch/kyber/v3"
-	"go.dedis.ch/kyber/v3/group/edwards25519"
-	"go.dedis.ch/kyber/v3/share"
-	vss "go.dedis.ch/kyber/v3/share/vss/rabin"
-	"go.dedis.ch/kyber/v3/sign/schnorr"
+	"go.dedis.ch/kyber/v4"
+	"go.dedis.ch/kyber/v4/group/edwards25519"
+	"go.dedis.ch/kyber/v4/share"
+	vss "go.dedis.ch/kyber/v4/share/vss/rabin"
+	"go.dedis.ch/kyber/v4/sign/schnorr"
 )
 
 var suite = edwards25519.NewBlakeSHA256Ed25519()
 
-var nbParticipants = 7
+var nbParticipants = uint32(7)
 
 var partPubs []kyber.Point
 var partSec []kyber.Scalar
@@ -25,7 +25,7 @@ var dkgs []*DistKeyGenerator
 func init() {
 	partPubs = make([]kyber.Point, nbParticipants)
 	partSec = make([]kyber.Scalar, nbParticipants)
-	for i := 0; i < nbParticipants; i++ {
+	for i := range nbParticipants {
 		sec, pub := genPair()
 		partPubs[i] = pub
 		partSec[i] = sec
@@ -58,7 +58,7 @@ func TestDKGDeal(t *testing.T) {
 
 	deals, err := dkg.Deals()
 	require.Nil(t, err)
-	assert.Len(t, deals, nbParticipants-1)
+	assert.Len(t, deals, int(nbParticipants-1))
 
 	for i := range deals {
 		assert.NotNil(t, deals[i])
@@ -89,20 +89,6 @@ func TestDKGProcessDeal(t *testing.T) {
 	assert.Error(t, err)
 	rec.participants = goodP
 
-	// good deal
-	resp, err = rec.ProcessDeal(deal)
-	assert.NotNil(t, resp)
-	assert.Equal(t, true, resp.Response.Approved)
-	assert.Nil(t, err)
-	_, ok := rec.verifiers[deal.Index]
-	require.True(t, ok)
-	assert.Equal(t, uint32(0), resp.Index)
-
-	// duplicate
-	resp, err = rec.ProcessDeal(deal)
-	assert.Nil(t, resp)
-	assert.Error(t, err)
-
 	// wrong index
 	goodIdx := deal.Index
 	deal.Index = uint32(nbParticipants + 1)
@@ -118,6 +104,20 @@ func TestDKGProcessDeal(t *testing.T) {
 	assert.Nil(t, resp)
 	assert.Error(t, err)
 	deal.Deal.Signature = goodSig
+
+	// good deal
+	resp, err = rec.ProcessDeal(deal)
+	assert.NotNil(t, resp)
+	assert.Equal(t, true, resp.Response.Approved)
+	assert.Nil(t, err)
+	_, ok := rec.verifiers[deal.Index]
+	require.True(t, ok)
+	assert.Equal(t, uint32(0), resp.Index)
+
+	// duplicate
+	resp, err = rec.ProcessDeal(deal)
+	assert.Nil(t, resp)
+	assert.Error(t, err)
 
 }
 
@@ -144,8 +144,6 @@ func TestDKGProcessResponse(t *testing.T) {
 	require.NotNil(t, resp)
 	assert.Equal(t, false, resp.Response.Approved)
 	deal.RndShare.V = goodSecret
-	dd, _ = dkg.Deals()
-	encD = dd[idxRec]
 
 	// no verifier tied to Response
 	v, ok := dkg.verifiers[0]
@@ -174,9 +172,8 @@ func TestDKGProcessResponse(t *testing.T) {
 	// valid complaint from another deal from another peer
 	dkg2 := dkgs[2]
 	require.Nil(t, err)
+
 	// fake a wrong deal
-	//deal20, err := dkg2.dealer.PlaintextDeal(0)
-	//require.Nil(t, err)
 	deal21, err := dkg2.dealer.PlaintextDeal(1)
 	require.Nil(t, err)
 	goodRnd21 := deal21.RndShare.V
@@ -185,7 +182,8 @@ func TestDKGProcessResponse(t *testing.T) {
 	require.Nil(t, err)
 
 	resp12, err := rec.ProcessDeal(deals2[idxRec])
-	assert.NotNil(t, resp)
+	assert.NotNil(t, resp12)
+	assert.Nil(t, err)
 	assert.Equal(t, false, resp12.Response.Approved)
 
 	deal21.RndShare.V = goodRnd21
@@ -210,7 +208,7 @@ func TestDKGProcessResponse(t *testing.T) {
 	assert.NotNil(t, j)
 
 	// hack because all is local, and resp has been modified locally by dkg2's
-	// dealer, the status has became "justified"
+	// dealer, the status has become "justified"
 	resp12.Response.Approved = false
 	err = dkg.ProcessJustification(j)
 	assert.Nil(t, err)
@@ -310,7 +308,6 @@ func TestDKGComplaintCommits(t *testing.T) {
 	wrongSc.SessionID = scs[0].SessionID
 	wrongSc.Commitments = make([]kyber.Point, len(scs[0].Commitments))
 	copy(wrongSc.Commitments, scs[0].Commitments)
-	//goodScCommit := scs[0].Commitments[0]
 	wrongSc.Commitments[0] = suite.Point().Null()
 	msg := wrongSc.Hash(suite)
 	wrongSc.Signature, _ = schnorr.Sign(suite, dkgs[0].long, msg)
@@ -372,6 +369,7 @@ func TestDKGComplaintCommits(t *testing.T) {
 	assert.Nil(t, rc)
 	assert.Error(t, err)
 
+	//nolint:dupword // cc.Signature
 	/*
 		TODO find a way to be the malicious guys,i.e.
 		make a deal which validates, but revealing the commitments coefficients makes
@@ -399,7 +397,6 @@ func TestDKGComplaintCommits(t *testing.T) {
 		cc.Deal.Signature = goodDSig
 		cc.Signature = goodCCSig
 	*/
-
 }
 
 func TestDKGReconstructCommits(t *testing.T) {
@@ -585,8 +582,8 @@ func TestDistKeyShare(t *testing.T) {
 		require.Nil(t, sc)
 		require.Nil(t, err)
 
-		require.Equal(t, nbParticipants, len(dkg.QUAL()))
-		require.Equal(t, nbParticipants, len(dkg.commitments))
+		require.Equal(t, nbParticipants, uint32(len(dkg.QUAL())))
+		require.Equal(t, nbParticipants, uint32(len(dkg.commitments)))
 	}
 
 	// missing one commitment
@@ -608,7 +605,7 @@ func TestDistKeyShare(t *testing.T) {
 		require.NotNil(t, dks)
 		assert.Nil(t, err)
 		dkss[i] = dks
-		assert.Equal(t, dkg.index, uint32(dks.Share.I))
+		assert.Equal(t, dkg.index, dks.Share.I)
 	}
 
 	shares := make([]*share.PriShare, nbParticipants)
@@ -626,7 +623,7 @@ func TestDistKeyShare(t *testing.T) {
 
 func dkgGen() []*DistKeyGenerator {
 	dkgs := make([]*DistKeyGenerator, nbParticipants)
-	for i := 0; i < nbParticipants; i++ {
+	for i := range nbParticipants {
 		dkg, err := NewDistKeyGenerator(suite, partSec[i], partPubs, nbParticipants/2+1)
 		if err != nil {
 			panic(err)
@@ -643,7 +640,7 @@ func genPair() (kyber.Scalar, kyber.Point) {
 
 func randomBytes(n int) []byte {
 	var buff = make([]byte, n)
-	_, _ = rand.Read(buff[:])
+	_, _ = rand.Read(buff)
 	return buff
 }
 func checkDks(dks1, dks2 *DistKeyShare) bool {

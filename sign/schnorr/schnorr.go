@@ -2,28 +2,52 @@
 Package schnorr implements the vanilla Schnorr signature scheme.
 See https://en.wikipedia.org/wiki/Schnorr_signature.
 
-The only difference regarding the vanilla reference is the computation of
-the response. This implementation adds the random component with the
-challenge times private key while the Wikipedia article substracts them.
+The only difference regarding the vanilla reference is the computation of the
+response. This implementation adds the random component with the challenge times
+private key while the Wikipedia article subtracts them.
 
-The resulting signature is compatible with EdDSA verification algorithm
-when using the edwards25519 group, and by extension the CoSi verification algorithm.
+The resulting signature is compatible with EdDSA verification algorithm when
+using the edwards25519 group, and by extension the CoSi verification algorithm.
 */
 package schnorr
 
 import (
 	"bytes"
+	"crypto/cipher"
 	"crypto/sha512"
 	"errors"
 	"fmt"
 
-	"go.dedis.ch/kyber/v3"
+	"go.dedis.ch/kyber/v4"
+	"go.dedis.ch/kyber/v4/sign"
 )
 
 // Suite represents the set of functionalities needed by the package schnorr.
 type Suite interface {
 	kyber.Group
 	kyber.Random
+}
+
+type Scheme struct {
+	s Suite
+}
+
+func NewScheme(s Suite) sign.Scheme {
+	return &Scheme{s}
+}
+
+func (s *Scheme) NewKeyPair(random cipher.Stream) (kyber.Scalar, kyber.Point) {
+	priv := s.s.Scalar().Pick(random)
+	pub := s.s.Point().Mul(priv, nil)
+	return priv, pub
+}
+
+func (s *Scheme) Sign(private kyber.Scalar, msg []byte) ([]byte, error) {
+	return Sign(s.s, private, msg)
+}
+
+func (s *Scheme) Verify(public kyber.Point, msg, sig []byte) error {
+	return Verify(s.s, public, msg, sig)
 }
 
 // Sign creates a Sign signature from a msg and a private key. This
@@ -57,9 +81,21 @@ func Sign(s Suite, private kyber.Scalar, msg []byte) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// Verify verifies a given Schnorr signature. It returns nil iff the
-// given signature is valid.
-func Verify(g kyber.Group, public kyber.Point, msg, sig []byte) error {
+// VerifyWithChecks uses a public key buffer, a message and a signature.
+// It will return nil if sig is a valid signature for msg created by
+// key public, or an error otherwise. Compared to `Verify`, it performs
+// additional checks around the canonicality and ensures the public key
+// does not have a small order when using `edwards25519` group.
+func VerifyWithChecks(g kyber.Group, pub, msg, sig []byte) error {
+	type scalarCanCheckCanonical interface {
+		IsCanonical(b []byte) bool
+	}
+
+	type pointCanCheckCanonicalAndSmallOrder interface {
+		HasSmallOrder() bool
+		IsCanonical(b []byte) bool
+	}
+
 	R := g.Point()
 	s := g.Scalar()
 	pointSize := R.MarshalSize()
@@ -71,8 +107,36 @@ func Verify(g kyber.Group, public kyber.Point, msg, sig []byte) error {
 	if err := R.UnmarshalBinary(sig[:pointSize]); err != nil {
 		return err
 	}
+	if p, ok := R.(pointCanCheckCanonicalAndSmallOrder); ok {
+		if !p.IsCanonical(sig[:pointSize]) {
+			return errors.New("point R is not canonical")
+		}
+		if p.HasSmallOrder() {
+			return errors.New("point R has small order")
+		}
+	}
+	if s, ok := g.Scalar().(scalarCanCheckCanonical); ok && !s.IsCanonical(sig[pointSize:]) {
+		return errors.New("signature is not canonical")
+	}
+	if sub, ok := R.(kyber.SubGroupElement); ok && !sub.IsInCorrectGroup() {
+		return errors.New("schnorr: point not in correct group")
+	}
 	if err := s.UnmarshalBinary(sig[pointSize:]); err != nil {
 		return err
+	}
+
+	public := g.Point()
+	err := public.UnmarshalBinary(pub)
+	if err != nil {
+		return errors.New("schnorr: error unmarshalling public key")
+	}
+	if p, ok := public.(pointCanCheckCanonicalAndSmallOrder); ok {
+		if !p.IsCanonical(pub) {
+			return errors.New("public key is not canonical")
+		}
+		if p.HasSmallOrder() {
+			return errors.New("public key has small order")
+		}
 	}
 	// recompute hash(public || R || msg)
 	h, err := hash(g, public, R, msg)
@@ -91,6 +155,17 @@ func Verify(g kyber.Group, public kyber.Point, msg, sig []byte) error {
 	}
 
 	return nil
+
+}
+
+// Verify verifies a given Schnorr signature. It returns nil iff the
+// given signature is valid.
+func Verify(g kyber.Group, public kyber.Point, msg, sig []byte) error {
+	PBuf, err := public.MarshalBinary()
+	if err != nil {
+		return fmt.Errorf("error unmarshalling public key: %w", err)
+	}
+	return VerifyWithChecks(g, PBuf, msg, sig)
 }
 
 func hash(g kyber.Group, public, r kyber.Point, msg []byte) (kyber.Scalar, error) {

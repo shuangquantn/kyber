@@ -7,9 +7,10 @@ import (
 	"testing/quick"
 
 	"github.com/stretchr/testify/assert"
-	"go.dedis.ch/kyber/v3/group/edwards25519"
-	"go.dedis.ch/kyber/v3/sign/eddsa"
-	"go.dedis.ch/kyber/v3/util/key"
+	"github.com/stretchr/testify/require"
+	"go.dedis.ch/kyber/v4/group/edwards25519"
+	"go.dedis.ch/kyber/v4/sign/eddsa"
+	"go.dedis.ch/kyber/v4/util/key"
 )
 
 func TestSchnorrSignature(t *testing.T) {
@@ -18,13 +19,9 @@ func TestSchnorrSignature(t *testing.T) {
 	kp := key.NewKeyPair(suite)
 
 	s, err := Sign(suite, kp.Private, msg)
-	if err != nil {
-		t.Fatalf("Couldn't sign msg: %s: %v", msg, err)
-	}
+	require.NoError(t, err)
 	err = Verify(suite, kp.Public, msg, s)
-	if err != nil {
-		t.Fatalf("Couldn't verify signature: \n%+v\nfor msg:'%s'. Error:\n%v", s, msg, err)
-	}
+	require.NoError(t, err)
 
 	// wrong size
 	larger := append(s, []byte{0x01, 0x02}...)
@@ -71,11 +68,11 @@ type quickstream struct {
 	rand *rand.Rand
 }
 
-func (s *quickstream) XORKeyStream(dst, src []byte) {
+func (s *quickstream) XORKeyStream(dst, _ []byte) {
 	s.rand.Read(dst)
 }
 
-func (s *quickstream) Generate(rand *rand.Rand, size int) reflect.Value {
+func (s *quickstream) Generate(rand *rand.Rand, _ int) reflect.Value {
 	return reflect.ValueOf(&quickstream{rand: rand})
 }
 
@@ -92,7 +89,51 @@ func TestQuickSchnorrSignature(t *testing.T) {
 		return Verify(suite, kp.Public, msg, s) == nil
 	}
 
-	if err := quick.Check(f, nil); err != nil {
-		t.Error(err)
+	err := quick.Check(f, nil)
+	require.NoError(t, err)
+}
+
+func TestSchnorrMalleability(t *testing.T) {
+	/* l = 2^252+27742317777372353535851937790883648493, prime order of the base point */
+	L := []uint16{0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7,
+		0xa2, 0xde, 0xf9, 0xde, 0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10}
+	var c uint16
+
+	msg := []byte("Hello Schnorr")
+	suite := edwards25519.NewBlakeSHA256Ed25519()
+	kp := key.NewKeyPair(suite)
+
+	s, err := Sign(suite, kp.Private, msg)
+	assert.NoErrorf(t, err, "Couldn't sign msg: %s: %v", msg, err)
+
+	err = Verify(suite, kp.Public, msg, s)
+	assert.NoErrorf(t, err, "Couldn't verify signature (schnorr.Verify): \n%+v\nfor msg:'%s'. Error:\n%v", s, msg, err)
+
+	// Add l to signature
+	for i := range 32 {
+		c += uint16(s[32+i]) + L[i]
+		s[32+i] = byte(c)
+		c >>= 8
 	}
+	assert.Error(t, eddsa.Verify(kp.Public, msg, s))
+
+	err = Verify(suite, kp.Public, msg, s)
+	assert.Error(t, err, "schnorr signature malleable")
+}
+
+func FuzzSchnorr(f *testing.F) {
+	suite := edwards25519.NewBlakeSHA256Ed25519()
+	kp := key.NewKeyPair(suite)
+
+	f.Fuzz(func(t *testing.T, msg []byte) {
+		if (len(msg) < 1) || (len(msg) > 1000) {
+			t.Skip("msg must have byte length between 1 and 1000")
+		}
+		s, err := Sign(suite, kp.Private, msg)
+		require.NoError(t, err, "Couldn't sign msg: %s: %v", msg, err)
+
+		err = Verify(suite, kp.Public, msg, s)
+		require.NoError(t, err, "Couldn't verify signature: \n%+v\nfor msg:'%s'. Error:\n%v", s, msg, err)
+	})
 }

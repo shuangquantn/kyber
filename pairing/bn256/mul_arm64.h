@@ -60,7 +60,7 @@
 	ADCS R0, R29 \
 	UMULH R4, R8, c7 \
 	ADCS ZR, c7 \
-	ADDS R25, c3 \
+	ADDS R1, c3 \
 	ADCS R26, c4 \
 	ADCS R27, c5 \
 	ADCS R29, c6 \
@@ -126,6 +126,7 @@
 	SBCS R6, R22, R11 \
 	SBCS R7, R23, R12 \
 	SBCS R8, R24, R13 \
+	SBCS $0, R0, R0 \
 	\
 	CSEL CS, R10, R21, R1 \
 	CSEL CS, R11, R22, R2 \

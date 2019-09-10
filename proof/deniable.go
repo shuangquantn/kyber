@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"go.dedis.ch/kyber/v3"
+	"go.dedis.ch/kyber/v4"
 )
 
 // DeniableProver is a Protocol implementing an interactive Sigma-protocol
@@ -17,10 +17,10 @@ import (
 func DeniableProver(suite Suite, self int, prover Prover,
 	verifiers []Verifier) Protocol {
 
-	return Protocol(func(ctx Context) []error {
+	return func(ctx Context) []error {
 		dp := deniableProver{}
 		return dp.run(suite, self, prover, verifiers, ctx)
-	})
+	}
 }
 
 type deniableProver struct {
@@ -76,7 +76,12 @@ func (dp *deniableProver) run(suite Suite, self int, prv Prover,
 	}
 
 	// Run the prover, which will also drive the verifiers.
-	dp.initStep()
+	err := dp.initStep()
+	if err != nil {
+		dp.err[self] = err
+		return dp.err
+	}
+
 	if err := (func(ProverContext) error)(prv)(dp); err != nil {
 		dp.err[self] = err
 	}
@@ -105,17 +110,24 @@ func (dp *deniableProver) run(suite Suite, self int, prv Prover,
 const keySize = 128
 
 // Start the message buffer off in each step with a randomness commitment
-func (dp *deniableProver) initStep() {
+func (dp *deniableProver) initStep() error {
 	key := make([]byte, keySize) // secret random key
-	_, _ = dp.prirand.Read(key)
+	_, err := dp.prirand.Read(key)
+	if err != nil {
+		return err
+	}
 	dp.key = key
 
 	msg := make([]byte, keySize) // send commitment to it
 	xof := dp.suite.XOF(key)
-	xof.Read(msg)
+	_, err = xof.Read(msg)
+	if err != nil {
+		return err
+	}
 	dp.msg = bytes.NewBuffer(msg)
 
 	// The Sigma-Prover will now append its proof content to dp.msg...
+	return nil
 }
 
 func (dp *deniableProver) proofStep() (bool, error) {
@@ -179,11 +191,15 @@ func (dp *deniableProver) challengeStep() error {
 			continue // ignore participants who dropped out
 		}
 		chk := make([]byte, keySize)
-		dp.suite.XOF(key).Read(chk)
+		_, err := dp.suite.XOF(key).Read(chk)
+		if err != nil {
+			return err
+		}
+
 		if !bytes.Equal(com, chk) {
 			return errors.New("wrong key for commit")
 		}
-		for j := 0; j < keySize; j++ { // mix in this key
+		for j := range keySize { // mix in this key
 			mix[j] ^= key[j]
 		}
 	}
@@ -203,18 +219,18 @@ func (dp *deniableProver) challengeStep() error {
 	}
 
 	// Setup for the next proof step
-	dp.initStep()
-	return nil
+	err = dp.initStep()
+	return err
 }
 
-func (dp *deniableProver) Put(message interface{}) error {
+func (dp *deniableProver) Put(message any) error {
 	// Add onto accumulated prover message
 	return dp.suite.Write(dp.msg, message)
 }
 
 // Prover will call this after Put()ing all commits for a given step,
 // to get the master challenge to be used in its challenge/responses.
-func (dp *deniableProver) PubRand(data ...interface{}) error {
+func (dp *deniableProver) PubRand(data ...any) error {
 
 	if _, err := dp.proofStep(); err != nil { // finish proof step
 		return err
@@ -226,7 +242,7 @@ func (dp *deniableProver) PubRand(data ...interface{}) error {
 }
 
 // Get private randomness
-func (dp *deniableProver) PriRand(data ...interface{}) error {
+func (dp *deniableProver) PriRand(data ...any) error {
 	if err := dp.suite.Read(dp.prirand, data...); err != nil {
 		return fmt.Errorf("error reading random stream: %v", err.Error())
 	}
@@ -272,12 +288,12 @@ func (dv *deniableVerifier) getProof() {
 }
 
 // Read structured data from the proof
-func (dv *deniableVerifier) Get(message interface{}) error {
+func (dv *deniableVerifier) Get(message any) error {
 	return dv.suite.Read(dv.prbuf, message)
 }
 
 // Get the next public random challenge.
-func (dv *deniableVerifier) PubRand(data ...interface{}) error {
+func (dv *deniableVerifier) PubRand(data ...any) error {
 
 	// Signal that we need the next challenge
 	dv.done <- false

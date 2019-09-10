@@ -1,22 +1,23 @@
 package vss
 
 import (
-	"math/rand"
+	"crypto/rand"
+	"math/big"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.dedis.ch/kyber/v3"
-	"go.dedis.ch/kyber/v3/group/edwards25519"
-	"go.dedis.ch/kyber/v3/sign/schnorr"
-	"go.dedis.ch/protobuf"
+	"go.dedis.ch/kyber/v4"
+	"go.dedis.ch/kyber/v4/group/edwards25519"
+	"go.dedis.ch/kyber/v4/internal/protobuf"
+	"go.dedis.ch/kyber/v4/sign/schnorr"
 )
 
 var suite = edwards25519.NewBlakeSHA256Ed25519()
 
-var nbVerifiers = 7
+var nbVerifiers = uint32(7)
 
-var vssThreshold int
+var vssThreshold uint32
 
 var verifiersPub []kyber.Point
 var verifiersSec []kyber.Scalar
@@ -83,17 +84,18 @@ func TestVSSDealerNew(t *testing.T) {
 	_, err := NewDealer(suite, dealerSec, secret, verifiersPub, goodT)
 	assert.NoError(t, err)
 
-	for _, badT := range []int{0, 1, -4} {
+	for _, badT := range []uint32{0, 1} {
 		_, err = NewDealer(suite, dealerSec, secret, verifiersPub, badT)
 		assert.Error(t, err)
 	}
 }
 
 func TestVSSVerifierNew(t *testing.T) {
-	randIdx := rand.Int() % len(verifiersPub)
-	v, err := NewVerifier(suite, verifiersSec[randIdx], dealerPub, verifiersPub)
+	randIdx, err := rand.Int(rand.Reader, big.NewInt(int64(len(verifiersPub))))
+	require.NoError(t, err)
+	v, err := NewVerifier(suite, verifiersSec[randIdx.Int64()], dealerPub, verifiersPub)
 	assert.NoError(t, err)
-	assert.Equal(t, randIdx, v.index)
+	assert.Equal(t, randIdx.Uint64(), uint64(v.index))
 
 	wrongKey := suite.Scalar().Pick(suite.RandomStream())
 	_, err = NewVerifier(suite, wrongKey, dealerPub, verifiersPub)
@@ -113,15 +115,15 @@ func TestVSSShare(t *testing.T) {
 
 	aggr := ver.aggregator
 
-	for i := 1; i < aggr.t-1; i++ {
-		aggr.responses[uint32(i)] = &Response{Approved: true}
+	for i := uint32(1); i < aggr.t-1; i++ {
+		aggr.responses[i] = &Response{Approved: true}
 	}
 
 	ver.SetTimeout()
 
 	// not enough approvals
 	assert.Nil(t, ver.Deal())
-	aggr.responses[uint32(aggr.t)] = &Response{Approved: true}
+	aggr.responses[aggr.t] = &Response{Approved: true}
 	// deal not certified
 	aggr.badDealer = true
 	assert.Nil(t, ver.Deal())
@@ -135,7 +137,7 @@ func TestVSSAggregatorEnoughApprovals(t *testing.T) {
 	dealer := genDealer()
 	aggr := dealer.aggregator
 	// just below
-	for i := 0; i < aggr.t-1; i++ {
+	for i := range aggr.t - 1 {
 		aggr.responses[uint32(i)] = &Response{Approved: true}
 	}
 
@@ -144,11 +146,11 @@ func TestVSSAggregatorEnoughApprovals(t *testing.T) {
 	assert.False(t, aggr.EnoughApprovals())
 	assert.Nil(t, dealer.SecretCommit())
 
-	aggr.responses[uint32(aggr.t)] = &Response{Approved: true}
+	aggr.responses[aggr.t] = &Response{Approved: true}
 	assert.True(t, aggr.EnoughApprovals())
 
 	for i := aggr.t + 1; i < nbVerifiers; i++ {
-		aggr.responses[uint32(i)] = &Response{Approved: true}
+		aggr.responses[i] = &Response{Approved: true}
 	}
 	assert.True(t, aggr.EnoughApprovals())
 	assert.Equal(t, suite.Point().Mul(secret, nil), dealer.SecretCommit())
@@ -158,7 +160,7 @@ func TestVSSAggregatorDealCertified(t *testing.T) {
 	dealer := genDealer()
 	aggr := dealer.aggregator
 
-	for i := 0; i < aggr.t; i++ {
+	for i := range aggr.t {
 		aggr.responses[uint32(i)] = &Response{Approved: true}
 	}
 
@@ -172,7 +174,7 @@ func TestVSSAggregatorDealCertified(t *testing.T) {
 	assert.Nil(t, dealer.SecretCommit())
 	// inconsistent state on purpose
 	// too much complaints
-	for i := 0; i < aggr.t; i++ {
+	for i := range aggr.t {
 		aggr.responses[uint32(i)] = &Response{Approved: false}
 	}
 	assert.False(t, aggr.DealCertified())
@@ -230,10 +232,10 @@ func TestVSSVerifierReceiveDeal(t *testing.T) {
 	require.NotNil(t, resp)
 	assert.Equal(t, true, resp.Approved)
 	assert.Nil(t, err)
-	assert.Equal(t, v.index, int(resp.Index))
+	assert.Equal(t, v.index, resp.Index)
 	assert.Equal(t, dealer.sid, resp.SessionID)
 	assert.Nil(t, schnorr.Verify(suite, v.pub, resp.Hash(suite), resp.Signature))
-	assert.Equal(t, v.responses[uint32(v.index)], resp)
+	assert.Equal(t, v.responses[v.index], resp)
 
 	// wrong encryption
 	goodSig := encD.Signature
@@ -245,7 +247,7 @@ func TestVSSVerifierReceiveDeal(t *testing.T) {
 
 	// wrong index
 	goodIdx := d.SecShare.I
-	d.SecShare.I = (goodIdx - 1) % nbVerifiers
+	d.SecShare.I = (goodIdx - 1) % uint32(nbVerifiers)
 	encD, _ = dealer.EncryptedDeal(0)
 	resp, err = v.ProcessEncryptedDeal(encD)
 	assert.Error(t, err)
@@ -265,10 +267,10 @@ func TestVSSVerifierReceiveDeal(t *testing.T) {
 	resp, err = v.ProcessEncryptedDeal(encD)
 	assert.Nil(t, resp)
 	assert.Error(t, err)
-	v.aggregator.deal = nil
+	v.deal = nil
 
 	// approval already existing from same origin, should never happen right ?
-	v.aggregator.responses[uint32(v.index)] = &Response{Approved: true}
+	v.responses[v.index] = &Response{Approved: true}
 	d.Commitments[0] = suite.Point().Pick(suite.RandomStream())
 	resp, err = v.ProcessEncryptedDeal(encD)
 	assert.Nil(t, resp)
@@ -276,8 +278,8 @@ func TestVSSVerifierReceiveDeal(t *testing.T) {
 	d.Commitments[0] = goodCommit
 
 	// valid complaint
-	v.aggregator.deal = nil
-	delete(v.aggregator.responses, uint32(v.index))
+	v.deal = nil
+	delete(v.responses, v.index)
 	d.RndShare.V = suite.Scalar().SetBytes(randomBytes(32))
 	resp, err = v.ProcessEncryptedDeal(encD)
 	assert.NotNil(t, resp)
@@ -298,20 +300,21 @@ func TestVSSAggregatorVerifyJustification(t *testing.T) {
 	assert.NotNil(t, resp)
 	assert.Equal(t, false, resp.Approved)
 	assert.Nil(t, err)
-	assert.Equal(t, v.responses[uint32(v.index)], resp)
+	assert.Equal(t, v.responses[v.index], resp)
 	// in tests, pointers point to the same underlying share..
 	d.SecShare.V = goodV
 
 	j, err := dealer.ProcessResponse(resp)
+	assert.NoError(t, err)
 
 	// invalid deal justified
 	goodV = j.Deal.SecShare.V
 	j.Deal.SecShare.V = wrongV
 	err = v.ProcessJustification(j)
 	assert.Error(t, err)
-	assert.True(t, v.aggregator.badDealer)
+	assert.True(t, v.badDealer)
 	j.Deal.SecShare.V = goodV
-	v.aggregator.badDealer = false
+	v.badDealer = false
 
 	// valid complaint
 	assert.Nil(t, v.ProcessJustification(j))
@@ -324,9 +327,9 @@ func TestVSSAggregatorVerifyJustification(t *testing.T) {
 	resp.SessionID = dealer.sid
 
 	// no complaints for this justification before
-	delete(v.aggregator.responses, uint32(v.index))
+	delete(v.responses, v.index)
 	assert.Error(t, v.ProcessJustification(j))
-	v.aggregator.responses[uint32(v.index)] = resp
+	v.responses[v.index] = resp
 
 }
 
@@ -334,8 +337,6 @@ func TestVSSAggregatorVerifyResponseDuplicate(t *testing.T) {
 	dealer, verifiers := genAll()
 	v1 := verifiers[0]
 	v2 := verifiers[1]
-	//d1 := dealer.deals[0]
-	//d2 := dealer.deals[1]
 	encD1, _ := dealer.EncryptedDeal(0)
 	encD2, _ := dealer.EncryptedDeal(1)
 
@@ -351,15 +352,15 @@ func TestVSSAggregatorVerifyResponseDuplicate(t *testing.T) {
 
 	err = v1.ProcessResponse(resp2)
 	assert.Nil(t, err)
-	r, ok := v1.aggregator.responses[uint32(v2.index)]
+	r, ok := v1.responses[v2.index]
 	assert.True(t, ok)
 	assert.Equal(t, resp2, r)
 
 	err = v1.ProcessResponse(resp2)
 	assert.Error(t, err)
 
-	delete(v1.aggregator.responses, uint32(v2.index))
-	v1.aggregator.responses[uint32(v2.index)] = &Response{Approved: true}
+	delete(v1.responses, v2.index)
+	v1.responses[v2.index] = &Response{Approved: true}
 	err = v1.ProcessResponse(resp2)
 	assert.Error(t, err)
 }
@@ -368,7 +369,6 @@ func TestVSSAggregatorVerifyResponse(t *testing.T) {
 	dealer, verifiers := genAll()
 	v := verifiers[0]
 	deal := dealer.deals[0]
-	//goodSec := deal.SecShare.V
 	wrongSec, _ := genPair()
 	deal.SecShare.V = wrongSec
 	encD, _ := dealer.EncryptedDeal(0)
@@ -381,13 +381,14 @@ func TestVSSAggregatorVerifyResponse(t *testing.T) {
 	assert.Equal(t, resp.SessionID, dealer.sid)
 
 	aggr := v.aggregator
-	r, ok := aggr.responses[uint32(v.index)]
+	r, ok := aggr.responses[v.index]
 	assert.True(t, ok)
 	assert.Equal(t, false, r.Approved)
 
 	// wrong index
 	resp.Index = uint32(len(verifiersPub))
 	sig, err := schnorr.Sign(suite, v.longterm, resp.Hash(suite))
+	assert.NoError(t, err)
 	resp.Signature = sig
 	assert.Error(t, aggr.verifyResponse(resp))
 	resp.Index = 0
@@ -441,9 +442,7 @@ func TestVSSAggregatorVerifyDeal(t *testing.T) {
 	deal.RndShare.I = goodI
 
 	// index not in bounds
-	deal.SecShare.I = -1
-	assert.Error(t, aggr.VerifyDeal(deal, false))
-	deal.SecShare.I = len(verifiersPub)
+	deal.SecShare.I = uint32(len(verifiersPub))
 	assert.Error(t, aggr.VerifyDeal(deal, false))
 
 	// shares invalid in respect to the commitments
@@ -475,7 +474,7 @@ func TestVSSAggregatorCleanVerifiers(t *testing.T) {
 	dealer := genDealer()
 	aggr := dealer.aggregator
 
-	for i := 0; i < aggr.t; i++ {
+	for i := range aggr.t {
 		aggr.responses[uint32(i)] = &Response{Approved: true}
 	}
 
@@ -491,8 +490,8 @@ func TestVSSDealerSetTimeout(t *testing.T) {
 	dealer := genDealer()
 	aggr := dealer.aggregator
 
-	for i := 0; i < aggr.t; i++ {
-		aggr.responses[uint32(i)] = &Response{Approved: true}
+	for i := range aggr.t {
+		aggr.responses[i] = &Response{Approved: true}
 	}
 
 	assert.True(t, aggr.EnoughApprovals())
@@ -518,8 +517,8 @@ func TestVSSVerifierSetTimeout(t *testing.T) {
 
 	aggr := ver.aggregator
 
-	for i := 0; i < aggr.t; i++ {
-		aggr.responses[uint32(i)] = &Response{Approved: true}
+	for i := range aggr.t {
+		aggr.responses[i] = &Response{Approved: true}
 	}
 
 	assert.True(t, aggr.EnoughApprovals())
@@ -565,7 +564,8 @@ func TestVSSDHExchange(t *testing.T) {
 }
 
 func TestVSSContext(t *testing.T) {
-	c := context(suite, dealerPub, verifiersPub)
+	c, err := context(suite, dealerPub, verifiersPub)
+	assert.Nil(t, err)
 	assert.Len(t, c, keySize)
 }
 
@@ -575,10 +575,10 @@ func genPair() (kyber.Scalar, kyber.Point) {
 	return secret, public
 }
 
-func genCommits(n int) ([]kyber.Scalar, []kyber.Point) {
+func genCommits(n uint32) ([]kyber.Scalar, []kyber.Point) {
 	var secrets = make([]kyber.Scalar, n)
 	var publics = make([]kyber.Point, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		secrets[i], publics[i] = genPair()
 	}
 	return secrets, publics
@@ -592,7 +592,7 @@ func genDealer() *Dealer {
 func genAll() (*Dealer, []*Verifier) {
 	dealer := genDealer()
 	var verifiers = make([]*Verifier, nbVerifiers)
-	for i := 0; i < nbVerifiers; i++ {
+	for i := range nbVerifiers {
 		v, _ := NewVerifier(suite, verifiersSec[i], dealerPub, verifiersPub)
 		verifiers[i] = v
 	}

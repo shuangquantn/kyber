@@ -1,11 +1,12 @@
 package ecies
 
 import (
+	"crypto/rand"
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"go.dedis.ch/kyber/v3/group/edwards25519"
-	"go.dedis.ch/kyber/v3/util/random"
+	"go.dedis.ch/kyber/v4/group/edwards25519"
+	"go.dedis.ch/kyber/v4/util/random"
 )
 
 func TestECIES(t *testing.T) {
@@ -43,4 +44,28 @@ func TestECIESFailCiphertext(t *testing.T) {
 	ciphertext[l] ^= 0xff
 	_, err = Decrypt(suite, private, ciphertext, nil)
 	require.NotNil(t, err)
+}
+
+func BenchmarkECIES(b *testing.B) {
+	message := make([]byte, 100_000)
+	_, _ = rand.Read(message)
+	rand := random.New()
+
+	for _, suite := range suites {
+		private := suite.Scalar().Pick(rand)
+		public := suite.Point().Mul(private, nil)
+
+		var ct []byte
+		b.Run("Encrypt/"+suite.String(), func(b *testing.B) {
+			for range b.N {
+				ct, _ = Encrypt(suite, public, message, nil)
+			}
+		})
+
+		b.Run("Decrypt/"+suite.String(), func(b *testing.B) {
+			for range b.N {
+				_, _ = Decrypt(suite, private, ct, nil)
+			}
+		})
+	}
 }

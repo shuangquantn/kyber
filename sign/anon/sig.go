@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"errors"
 
-	"go.dedis.ch/kyber/v3"
+	"go.dedis.ch/kyber/v4"
 )
 
 // unlinkable ring signature
@@ -104,7 +104,6 @@ func signH1(suite Suite, H1pre kyber.XOF, PG, PH kyber.Point) kyber.Scalar {
 // that members' private keys may later be compromised,
 // or that members may be persuaded or coerced into revealing whether or not
 // they produced a signature of interest.
-//
 func Sign(suite Suite, message []byte,
 	anonymitySet Set, linkScope []byte, mine int, privateKey kyber.Scalar) []byte {
 
@@ -164,8 +163,6 @@ func Sign(suite Suite, message []byte,
 			PH.Add(PH.Mul(s[i], linkBase), P.Mul(c[i], linkTag))
 		}
 		c[(i+1)%n] = signH1(suite, H1pre, PG, PH)
-		//fmt.Printf("s%d %s\n",i,s[i].String())
-		//fmt.Printf("c%d %s\n",(i+1)%n,c[(i+1)%n].String())
 	}
 	s[pi] = suite.Scalar()
 	s[pi].Mul(privateKey, c[pi]).Sub(u, s[pi]) // s_pi = u - x_pi c_pi
@@ -231,7 +228,7 @@ func Verify(suite Suite, message []byte, anonymitySet Set,
 	}
 	s := sig.S
 	ci := sig.C0
-	for i := 0; i < n; i++ {
+	for i := range n {
 		PG.Add(PG.Mul(s[i], nil), P.Mul(ci, L[i]))
 		if linkScope != nil {
 			PH.Add(PH.Mul(s[i], linkBase), P.Mul(ci, linkTag))

@@ -106,6 +106,7 @@ func (p *extendedGroupElement) ToBytes(s *[32]byte) {
 	s[31] ^= feIsNegative(&x) << 7
 }
 
+//nolint:gocritic // not actually dead code
 func (p *extendedGroupElement) FromBytes(s []byte) bool {
 	var u, v, v3, vxx, check fieldElement
 
@@ -149,10 +150,11 @@ func (p *extendedGroupElement) FromBytes(s []byte) bool {
 }
 
 func (p *extendedGroupElement) String() string {
+	sep := ",\n\t"
 	return "extendedGroupElement{\n\t" +
-		p.X.String() + ",\n\t" +
-		p.Y.String() + ",\n\t" +
-		p.Z.String() + ",\n\t" +
+		p.X.String() + sep +
+		p.Y.String() + sep +
+		p.Z.String() + sep +
 		p.T.String() + ",\n}"
 }
 
@@ -177,6 +179,7 @@ func (p *preComputedGroupElement) Zero() {
 	feZero(&p.xy2d)
 }
 
+//nolint:dupl // Extracting common parts makes little sense
 func (c *completedGroupElement) Add(p *extendedGroupElement, q *cachedGroupElement) {
 	var t0 fieldElement
 
@@ -193,6 +196,7 @@ func (c *completedGroupElement) Add(p *extendedGroupElement, q *cachedGroupEleme
 	feSub(&c.T, &t0, &c.T)
 }
 
+//nolint:dupl // Extracting common parts makes little sense
 func (c *completedGroupElement) Sub(p *extendedGroupElement, q *cachedGroupElement) {
 	var t0 fieldElement
 
@@ -209,6 +213,7 @@ func (c *completedGroupElement) Sub(p *extendedGroupElement, q *cachedGroupEleme
 	feAdd(&c.T, &t0, &c.T)
 }
 
+//nolint:dupl // Extracting common parts makes little sense
 func (c *completedGroupElement) MixedAdd(p *extendedGroupElement, q *preComputedGroupElement) {
 	var t0 fieldElement
 
@@ -224,6 +229,7 @@ func (c *completedGroupElement) MixedAdd(p *extendedGroupElement, q *preComputed
 	feSub(&c.T, &t0, &c.T)
 }
 
+//nolint:dupl // Extracting common parts makes little sense
 func (c *completedGroupElement) MixedSub(p *extendedGroupElement, q *preComputedGroupElement) {
 	var t0 fieldElement
 
@@ -287,12 +293,13 @@ func (r *cachedGroupElement) Neg(t *cachedGroupElement) {
 // each multiplier is either zero or an odd number between -15 and 15.
 // Assumes the target array r has been preinitialized with zeros
 // in case the input slice a is less than 32 bytes.
+//
+//nolint:gocognit
 func slide(r *[256]int8, a *[32]byte) {
-
 	// Explode the exponent a into a little-endian array, one bit per byte
 	for i := range a {
 		ai := int8(a[i])
-		for j := 0; j < 8; j++ {
+		for j := range 8 {
 			r[i*8+j] = ai & 1
 			ai >>= 1
 		}
@@ -305,12 +312,14 @@ func slide(r *[256]int8, a *[32]byte) {
 	// 1-bit encountered in a clump, and that first bit always remains 1.
 	for i := range r {
 		if r[i] != 0 {
+		innerLoop:
 			for b := 1; b <= 6 && i+b < 256; b++ {
 				if r[i+b] != 0 {
-					if r[i]+(r[i+b]<<uint(b)) <= 15 {
+					switch {
+					case r[i]+(r[i+b]<<uint(b)) <= 15:
 						r[i] += r[i+b] << uint(b)
 						r[i+b] = 0
-					} else if r[i]-(r[i+b]<<uint(b)) >= -15 {
+					case r[i]-(r[i+b]<<uint(b)) >= -15:
 						r[i] -= r[i+b] << uint(b)
 						for k := i + b; k < 256; k++ {
 							if r[k] == 0 {
@@ -319,8 +328,8 @@ func slide(r *[256]int8, a *[32]byte) {
 							}
 							r[k] = 0
 						}
-					} else {
-						break
+					default:
+						break innerLoop
 					}
 				}
 			}
@@ -346,19 +355,21 @@ func selectPreComputed(t *preComputedGroupElement, pos int32, b int32) {
 	bAbs := b - (((-bNegative) & b) << 1)
 
 	t.Zero()
-	for i := int32(0); i < 8; i++ {
-		t.CMove(&base[pos][i], equal(bAbs, i+1))
+	for i := range 8 {
+		t.CMove(&base[pos][i], equal(bAbs, int32(i)+1))
 	}
 	minusT.Neg(t)
 	t.CMove(&minusT, bNegative)
 }
 
 // geScalarMultBase computes h = a*B, where
-//   a = a[0]+256*a[1]+...+256^31 a[31]
-//   B is the Ed25519 base point (x,4/5) with x positive.
+//
+//	a = a[0]+256*a[1]+...+256^31 a[31]
+//	B is the Ed25519 base point (x,4/5) with x positive.
 //
 // Preconditions:
-//   a[31] <= 127
+//
+//	a[31] <= 127
 func geScalarMultBase(h *extendedGroupElement, a *[32]byte) {
 	var e [64]int8
 
@@ -370,7 +381,7 @@ func geScalarMultBase(h *extendedGroupElement, a *[32]byte) {
 	// each e[i] is between 0 and 15 and e[63] is between 0 and 7.
 
 	carry := int8(0)
-	for i := 0; i < 63; i++ {
+	for i := range 63 {
 		e[i] += carry
 		carry = (e[i] + 8) >> 4
 		e[i] -= carry << 4
@@ -411,8 +422,8 @@ func selectCached(c *cachedGroupElement, Ai *[8]cachedGroupElement, b int32) {
 
 	// in constant-time pick cached multiplier for exponent 0 through 8
 	c.Zero()
-	for i := int32(0); i < 8; i++ {
-		c.CMove(&Ai[i], equal(bAbs, i+1))
+	for i := range 8 {
+		c.CMove(&Ai[i], equal(bAbs, int32(i)+1))
 	}
 
 	// in constant-time compute negated version, conditionally use it
@@ -422,11 +433,13 @@ func selectCached(c *cachedGroupElement, Ai *[8]cachedGroupElement, b int32) {
 }
 
 // geScalarMult computes h = a*B, where
-//   a = a[0]+256*a[1]+...+256^31 a[31]
-//   B is the Ed25519 base point (x,4/5) with x positive.
+//
+//	a = a[0]+256*a[1]+...+256^31 a[31]
+//	B is the Ed25519 base point (x,4/5) with x positive.
 //
 // Preconditions:
-//   a[31] <= 127
+//
+//	a[31] <= 127
 func geScalarMult(h *extendedGroupElement, a *[32]byte,
 	A *extendedGroupElement) {
 
@@ -445,7 +458,7 @@ func geScalarMult(h *extendedGroupElement, a *[32]byte,
 	// each e[i] is between 0 and 15 and e[63] is between 0 and 7.
 
 	carry := int8(0)
-	for i := 0; i < 63; i++ {
+	for i := range 63 {
 		e[i] += carry
 		carry = (e[i] + 8) >> 4
 		e[i] -= carry << 4
@@ -456,7 +469,7 @@ func geScalarMult(h *extendedGroupElement, a *[32]byte,
 	// compute cached array of multiples of A from 1A through 8A
 	var Ai [8]cachedGroupElement // A,1A,2A,3A,4A,5A,6A,7A
 	A.ToCached(&Ai[0])
-	for i := 0; i < 7; i++ {
+	for i := range 7 {
 		t.Add(A, &Ai[i])
 		t.ToExtended(&u)
 		u.ToCached(&Ai[i+1])

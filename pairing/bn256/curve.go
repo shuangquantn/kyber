@@ -1,8 +1,10 @@
+//go:build !constantTime
+
 package bn256
 
 import (
 	"fmt"
-	"math/big"
+	"go.dedis.ch/kyber/v4/compatible"
 )
 
 // curvePoint implements the elliptic curve y²=x³+3. Points are kept in Jacobian
@@ -27,7 +29,7 @@ func (c *curvePoint) String() string {
 	x, y := &gfP{}, &gfP{}
 	montDecode(x, &cpy.x)
 	montDecode(y, &cpy.y)
-	return fmt.Sprintf("(%s, %s)", x.String(), y.String())
+	return fmt.Sprintf("(%s,%s)", x.String(), y.String())
 }
 
 func (c *curvePoint) Set(a *curvePoint) {
@@ -173,18 +175,18 @@ func (c *curvePoint) Double(a *curvePoint) {
 	gfpAdd(t, d, d)
 	gfpSub(&c.x, f, t)
 
+	gfpMul(&c.z, &a.y, &a.z)
+	gfpAdd(&c.z, &c.z, &c.z)
+
 	gfpAdd(t, C, C)
 	gfpAdd(t2, t, t)
 	gfpAdd(t, t2, t2)
 	gfpSub(&c.y, d, &c.x)
 	gfpMul(t2, e, &c.y)
 	gfpSub(&c.y, t2, t)
-
-	gfpMul(t, &a.y, &a.z)
-	gfpAdd(&c.z, t, t)
 }
 
-func (c *curvePoint) Mul(a *curvePoint, scalar *big.Int) {
+func (c *curvePoint) Mul(a *curvePoint, scalar *compatible.Int) {
 	sum, t := &curvePoint{}, &curvePoint{}
 	sum.SetInfinity()
 
@@ -231,7 +233,7 @@ func (c *curvePoint) Neg(a *curvePoint) {
 	c.t = gfP{0}
 }
 
-// Clone makes a hard copy of the curve point
+// Clone makes a deep copy of the curve point
 func (c *curvePoint) Clone() *curvePoint {
 	n := &curvePoint{}
 	copy(n.x[:], c.x[:])

@@ -3,12 +3,13 @@
 package blake2xb
 
 import (
-	"go.dedis.ch/kyber/v3"
+	"go.dedis.ch/kyber/v4"
 	"golang.org/x/crypto/blake2b"
 )
 
 type xof struct {
 	impl blake2b.XOF
+	seed []byte
 	// key is here to not make excess garbage during repeated calls
 	// to XORKeyStream.
 	key []byte
@@ -22,18 +23,21 @@ func New(seed []byte) kyber.XOF {
 		seed1 = seed[0:blake2b.Size]
 		seed2 = seed[blake2b.Size:]
 	}
+
 	b, err := blake2b.NewXOF(blake2b.OutputLengthUnknown, seed1)
 	if err != nil {
 		panic("blake2b.NewXOF should not return error: " + err.Error())
 	}
 
-	if seed2 != nil {
-		_, err := b.Write(seed2)
-		if err != nil {
-			panic("blake2b.XOF.Write should not return error: " + err.Error())
-		}
+	_, err = b.Write(seed2)
+	if err != nil {
+		panic("blake2b.XOF.Write should not return error: " + err.Error())
 	}
-	return &xof{impl: b}
+
+	seedCopy := make([]byte, len(seed2))
+	copy(seedCopy, seed2)
+
+	return &xof{impl: b, seed: seedCopy}
 }
 
 func (x *xof) Clone() kyber.XOF {
@@ -55,10 +59,23 @@ func (x *xof) Reseed() {
 	} else {
 		x.key = x.key[0:128]
 	}
-	x.Read(x.key)
+	_, err := x.Read(x.key)
+	if err != nil {
+		panic("blake xof error: " + err.Error())
+	}
+
 	y := New(x.key)
 	// Steal the XOF implementation, and put it inside of x.
-	x.impl = y.(*xof).impl
+	yXof, ok := y.(*xof)
+	if !ok {
+		panic("y could not be casted to XOF")
+	}
+	x.impl = yXof.impl
+}
+
+func (x *xof) Reset() {
+	x.impl.Reset()
+	_, _ = x.impl.Write(x.seed)
 }
 
 func (x *xof) XORKeyStream(dst, src []byte) {

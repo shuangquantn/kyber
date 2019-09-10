@@ -1,38 +1,35 @@
-all: test
+tidy:
+	go mod tidy
 
-gopath=$(shell go env GOPATH)
-CODING = $(gopath)/src/github.com/dedis/Coding/bin
+generate: tidy
+	go generate ./...
 
-test_fmt:
-	@echo Checking correct formatting of files
-	@{ \
-		files=$$( go fmt ./... ); \
-		if [ -n "$$files" ]; then \
-		echo "Files not properly formatted: $$files"; \
-		exit 1; \
-		fi; \
-		if ! go vet ./...; then \
-		exit 1; \
-		fi \
-	}
+# Coding style static check.
+lint: tidy
+	# keep this in sync with .github/workflows/golangci-lint.yml
+	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.3
+	go mod tidy
+	@echo "Run without flags"
+	golangci-lint run
+	@echo "Run with constantTime flag"
+	golangci-lint run --build-tags=constantTime
 
-test_lint:
-	@echo Checking linting of files
-	@{ \
-		go get -u github.com/golang/lint/golint; \
-		lintfiles=$$( golint ./... | egrep -v _test.go ); \
-		if [ -n "$$lintfiles" ]; then \
-		echo "Lint errors:"; \
-		echo "$$lintfiles"; \
-		exit 1; \
-		fi \
-	}
+test: tidy
+	go test ./...
 
-test_goveralls:
-	go get github.com/mattn/goveralls
-	$(CODING)/coveralls.sh $(EXCLUDE_TEST)
-	$(gopath)/bin/goveralls -coverprofile=profile.cov -service=travis-ci || true
+test-constantTime: tidy
+	go test ./... --tags constantTime
 
-test: test_fmt test_lint test_goveralls
+test-all: test test-constantTime
 
+coverage: tidy
+	go test -json -covermode=count -coverprofile=profile.cov ./... > report.jsonl
 
+# target to run all the possible checks; it's a good habit to run it before
+# pushing code
+check: lint test
+	echo "check done"
+
+build: tidy
+	go build ./...
+	go build -tags constantTime ./...

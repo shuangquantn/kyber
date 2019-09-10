@@ -1,10 +1,12 @@
+//go:build !constantTime
+
 package bn256
 
 import (
 	"crypto/cipher"
 
-	"go.dedis.ch/kyber/v3"
-	"go.dedis.ch/kyber/v3/group/mod"
+	"go.dedis.ch/kyber/v4"
+	"go.dedis.ch/kyber/v4/group/mod"
 )
 
 type groupG1 struct {
@@ -62,11 +64,11 @@ func (g *groupGT) Point() kyber.Point {
 type common struct{}
 
 func (c *common) ScalarLen() int {
-	return mod.NewInt64(0, Order).MarshalSize()
+	return mod.NewInt64(0, OrderMod).MarshalSize()
 }
 
 func (c *common) Scalar() kyber.Scalar {
-	return mod.NewInt64(0, Order)
+	return mod.NewInt64(0, OrderMod)
 }
 
 func (c *common) PrimeOrder() bool {
@@ -74,5 +76,5 @@ func (c *common) PrimeOrder() bool {
 }
 
 func (c *common) NewKey(rand cipher.Stream) kyber.Scalar {
-	return mod.NewInt64(0, Order).Pick(rand)
+	return mod.NewInt64(0, OrderMod).Pick(rand)
 }

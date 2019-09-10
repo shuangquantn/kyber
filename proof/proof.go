@@ -7,8 +7,9 @@ package proof
 
 import (
 	"errors"
+	"strings"
 
-	"go.dedis.ch/kyber/v3"
+	"go.dedis.ch/kyber/v4"
 )
 
 // Suite defines the functionalities needed for this package to operate
@@ -25,7 +26,7 @@ type Suite interface {
 /*
 A Predicate is a composable logic expression in a knowledge proof system,
 representing a "knowledge specification set" in Camenisch/Stadler terminology.
-Atomic predicates in this system are statements of the form P=x1*B1+...+xn+Bn,
+Atomic predicates in this system are statements of the form P=x1*B1+...+xn*Bn,
 indicating the prover knows secrets x1,...,xn that make the statement true,
 where P and B1,...,Bn are public points known to the verifier.
 These atomic Rep (representation) predicates may be combined
@@ -40,7 +41,7 @@ and the public Point variables that the Predicate refers to.
 If the statement contains logical Or operators, the caller must also pass
 a map containing branch choices for each Or predicate
 in the "proof-obligated path" down through the Or predicates.
-See the examples provded for the Or function for more details.
+See the examples provided for the Or function for more details.
 
 Similarly, the caller may invoke Verifier() to create
 a Sigma-protocol verifier for the predicate.
@@ -157,7 +158,6 @@ type repPred struct {
 // A Rep statement of the form Rep(P,x1,B1,...,xn,Bn)
 // indicates that the prover knows secrets x1,...,xn
 // such that point P is the sum x1*B1+...+xn*Bn.
-//
 func Rep(P string, SB ...string) Predicate {
 	if len(SB)&1 != 0 {
 		panic("mismatched Scalar")
@@ -176,18 +176,20 @@ func (rp *repPred) String() string {
 	return rp.precString(precNone)
 }
 
-func (rp *repPred) precString(prec int) string {
-	s := rp.P + "="
+func (rp *repPred) precString(_ int) string {
+	var b strings.Builder
+	b.WriteString(rp.P)
+	b.WriteString("=")
 	for i := range rp.T {
 		if i > 0 {
-			s += "+"
+			b.WriteString("+")
 		}
 		t := &rp.T[i]
-		s += t.S
-		s += "*"
-		s += t.B
+		b.WriteString(t.S)
+		b.WriteString("*")
+		b.WriteString(t.B)
 	}
-	return s
+	return b.String()
 }
 
 func (rp *repPred) enumVars(prf *proof) {
@@ -213,7 +215,7 @@ func (rp *repPred) commit(prf *proof, w kyber.Scalar, pv []kyber.Scalar) error {
 		V.Null()
 	}
 	P := prf.s.Point()
-	for i := 0; i < len(rp.T); i++ {
+	for i := range len(rp.T) {
 		t := rp.T[i] // current term
 		s := prf.sidx[t.S]
 
@@ -221,7 +223,10 @@ func (rp *repPred) commit(prf *proof, w kyber.Scalar, pv []kyber.Scalar) error {
 		// we encounter each variable
 		if v[s] == nil {
 			v[s] = prf.s.Scalar()
-			prf.pc.PriRand(v[s])
+			err := prf.pc.PriRand(v[s])
+			if err != nil {
+				return err
+			}
 		}
 		P.Mul(v[s], prf.pval[t.B])
 		V.Add(V, P)
@@ -303,7 +308,7 @@ func (rp *repPred) verify(prf *proof, c kyber.Scalar, pr []kyber.Scalar) error {
 	V := prf.s.Point()
 	V.Mul(c, prf.pval[rp.P])
 	P := prf.s.Point()
-	for i := 0; i < len(rp.T); i++ {
+	for i := range len(rp.T) {
 		t := rp.T[i] // current term
 		s := prf.sidx[t.S]
 		P.Mul(r[s], prf.pval[t.B])
@@ -367,11 +372,9 @@ func (ap *andPred) commit(prf *proof, w kyber.Scalar, pv []kyber.Scalar) error {
 
 	// Create per-predicate prover state
 	v := prf.makeScalars(pv)
-	//pp := proverPred{w,v,nil}
-	//prf.pp[ap] = pp
 
 	// Recursively generate commitments
-	for i := 0; i < len(sub); i++ {
+	for i := range sub {
 		if e := sub[i].commit(prf, w, v); e != nil {
 			return e
 		}
@@ -382,7 +385,6 @@ func (ap *andPred) commit(prf *proof, w kyber.Scalar, pv []kyber.Scalar) error {
 
 func (ap *andPred) respond(prf *proof, c kyber.Scalar, pr []kyber.Scalar) error {
 	sub := []Predicate(*ap)
-	//pp := prf.pp[ap]
 
 	// Recursively compute responses in all sub-predicates
 	r := prf.makeScalars(pr)
@@ -485,7 +487,8 @@ func (op *orPred) commit(prf *proof, w kyber.Scalar, pv []kyber.Scalar) error {
 	prf.pp[op] = pp
 
 	// Choose pre-challenges for our subs.
-	if w == nil {
+	switch w {
+	case nil:
 		// We're on a proof-obligated branch;
 		// choose random pre-challenges for only non-obligated subs.
 		choice, ok := prf.choice[op]
@@ -493,31 +496,42 @@ func (op *orPred) commit(prf *proof, w kyber.Scalar, pv []kyber.Scalar) error {
 			return errors.New("no choice of proof branch for OR-predicate " +
 				op.String())
 		}
-		for i := 0; i < len(sub); i++ {
+		for i := range sub {
 			if i != choice {
 				wi[i] = prf.s.Scalar()
-				prf.pc.PriRand(wi[i])
+				err := prf.pc.PriRand(wi[i])
+				if err != nil {
+					return err
+				}
 			} // else wi[i] == nil for proof-obligated sub
 		}
-	} else {
+	default:
 		// Since w != nil, we're in a non-obligated branch,
 		// so choose random pre-challenges for all subs
 		// such that they add up to the master pre-challenge w.
 		last := len(sub) - 1 // index of last sub
 		wl := prf.s.Scalar().Set(w)
-		for i := 0; i < last; i++ { // choose all but last
+		for i := range last { // choose all but last
 			wi[i] = prf.s.Scalar()
-			prf.pc.PriRand(wi[i])
+			err := prf.pc.PriRand(wi[i])
+			if err != nil {
+				return err
+			}
 			wl.Sub(wl, wi[i])
 		}
+
 		wi[last] = wl
 	}
 
+	return commitmentProducer(prf, wi, sub)
+}
+
+func commitmentProducer(prf *proof, wi []kyber.Scalar, sub []Predicate) error {
 	// Now recursively choose commitments within each sub
-	for i := 0; i < len(sub); i++ {
+	for i := range sub {
 		// Fresh variable-blinding secrets for each pre-commitment
-		if e := sub[i].commit(prf, wi[i], nil); e != nil {
-			return e
+		if err := sub[i].commit(prf, wi[i], nil); err != nil {
+			return err
 		}
 	}
 
@@ -536,7 +550,7 @@ func (op *orPred) respond(prf *proof, c kyber.Scalar, pr []kyber.Scalar) error {
 		// Calculate the challenge for the proof-obligated subtree
 		cs := prf.s.Scalar().Set(c)
 		choice := prf.choice[op]
-		for i := 0; i < len(sub); i++ {
+		for i := range sub {
 			if i != choice {
 				cs.Sub(cs, ci[i])
 			}
@@ -562,7 +576,7 @@ func (op *orPred) respond(prf *proof, c kyber.Scalar, pr []kyber.Scalar) error {
 }
 
 // Get from the verifier all the commitments needed for this predicate
-func (op *orPred) getCommits(prf *proof, pr []kyber.Scalar) error {
+func (op *orPred) getCommits(prf *proof, _ []kyber.Scalar) error {
 	sub := []Predicate(*op)
 	for i := range sub {
 		if e := sub[i].getCommits(prf, nil); e != nil {
@@ -588,7 +602,7 @@ func (op *orPred) verify(prf *proof, c kyber.Scalar, pr []kyber.Scalar) error {
 
 		// Make sure they add up to the parent's composite challenge
 		csum := prf.s.Scalar().Zero()
-		for i := 0; i < nsub; i++ {
+		for i := range nsub {
 			csum.Add(csum, ci[i])
 		}
 		if !csum.Equal(c) {
@@ -755,15 +769,15 @@ func (prf *proof) prover(p Predicate, sval map[string]kyber.Scalar,
 	pval map[string]kyber.Point,
 	choice map[Predicate]int) Prover {
 
-	return Prover(func(ctx ProverContext) error {
+	return func(ctx ProverContext) error {
 		return prf.prove(p, sval, pval, choice, ctx)
-	})
+	}
 }
 
 // Produce a higher-order Verifier embodying a given proof predicate.
 func (prf *proof) verifier(p Predicate, pval map[string]kyber.Point) Verifier {
 
-	return Verifier(func(ctx VerifierContext) error {
+	return func(ctx VerifierContext) error {
 		return prf.verify(p, pval, ctx)
-	})
+	}
 }

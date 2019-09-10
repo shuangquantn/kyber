@@ -3,12 +3,13 @@
 package keccak
 
 import (
-	"go.dedis.ch/kyber/v3"
+	"go.dedis.ch/kyber/v4"
 	"golang.org/x/crypto/sha3"
 )
 
 type xof struct {
-	sh sha3.ShakeHash
+	sh   sha3.ShakeHash
+	seed []byte
 	// key is here to not make excess garbage during repeated calls
 	// to XORKeyStream.
 	key []byte
@@ -17,8 +18,10 @@ type xof struct {
 // New creates a new XOF using the Shake256 hash.
 func New(seed []byte) kyber.XOF {
 	sh := sha3.NewShake256()
+	seedCopy := make([]byte, len(seed))
+	copy(seedCopy, seed)
 	sh.Write(seed)
-	return &xof{sh: sh}
+	return &xof{sh: sh, seed: seedCopy}
 }
 
 func (x *xof) Clone() kyber.XOF {
@@ -31,9 +34,20 @@ func (x *xof) Reseed() {
 	} else {
 		x.key = x.key[0:128]
 	}
-	x.Read(x.key)
+	_, err := x.Read(x.key)
+	if err != nil {
+		panic("xof error getting key: " + err.Error())
+	}
 	x.sh = sha3.NewShake256()
-	x.sh.Write(x.key)
+	_, err = x.sh.Write(x.key)
+	if err != nil {
+		panic("xof error writing key: " + err.Error())
+	}
+}
+
+func (x *xof) Reset() {
+	x.sh.Reset()
+	x.sh.Write(x.seed)
 }
 
 func (x *xof) Read(dst []byte) (int, error) {

@@ -1,0 +1,1342 @@
+{
+  "groups": {
+    "Ed25519": {
+      "benchmarks": {
+        "point": {
+          "add": {
+            "N": 1722624,
+            "T": 1911439141,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "baseMul": {
+            "N": 19177,
+            "T": 1163237485,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "decode": {
+            "N": 99604,
+            "T": 1171471866,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "encode": {
+            "N": 100058,
+            "T": 1275076943,
+            "Bytes": 0,
+            "MemAllocs": 100057,
+            "MemBytes": 3201824,
+            "Extra": {}
+          },
+          "mul": {
+            "N": 4276,
+            "T": 1494030193,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "neg": {
+            "N": 33792823,
+            "T": 1277353399,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "pick": {
+            "N": 5053,
+            "T": 1232543918,
+            "Bytes": 0,
+            "MemAllocs": 81039,
+            "MemBytes": 9281344,
+            "Extra": {}
+          },
+          "sub": {
+            "N": 1000000,
+            "T": 1144302197,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          }
+        },
+        "scalar": {
+          "add": {
+            "N": 16280762,
+            "T": 1194849990,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "decode": {
+            "N": 261671766,
+            "T": 1368963860,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "div": {
+            "N": 22542,
+            "T": 1408979251,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "encode": {
+            "N": 2854903,
+            "T": 1139828405,
+            "Bytes": 0,
+            "MemAllocs": 17129847,
+            "MemBytes": 685190160,
+            "Extra": {}
+          },
+          "inv": {
+            "N": 18784,
+            "T": 1130108120,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "mul": {
+            "N": 8377303,
+            "T": 1252929907,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "neg": {
+            "N": 15891807,
+            "T": 1201469712,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "pick": {
+            "N": 384145,
+            "T": 1213758320,
+            "Bytes": 0,
+            "MemAllocs": 8074724,
+            "MemBytes": 790735328,
+            "Extra": {}
+          },
+          "sub": {
+            "N": 13925498,
+            "T": 1070802938,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          }
+        }
+      },
+      "description": "Description",
+      "group": "Ed25519"
+    },
+    "P256": {
+      "benchmarks": {
+        "point": {
+          "add": {
+            "N": 186577,
+            "T": 1049068646,
+            "Bytes": 0,
+            "MemAllocs": 1679254,
+            "MemBytes": 116425536,
+            "Extra": {}
+          },
+          "baseMul": {
+            "N": 87976,
+            "T": 1230518975,
+            "Bytes": 0,
+            "MemAllocs": 615844,
+            "MemBytes": 35190528,
+            "Extra": {}
+          },
+          "decode": {
+            "N": 1294084,
+            "T": 1220574497,
+            "Bytes": 0,
+            "MemAllocs": 10353091,
+            "MemBytes": 703993632,
+            "Extra": {}
+          },
+          "encode": {
+            "N": 2764136,
+            "T": 1297319075,
+            "Bytes": 0,
+            "MemAllocs": 8292832,
+            "MemBytes": 707631040,
+            "Extra": {}
+          },
+          "mul": {
+            "N": 22219,
+            "T": 1199002816,
+            "Bytes": 0,
+            "MemAllocs": 177750,
+            "MemBytes": 10664784,
+            "Extra": {}
+          },
+          "neg": {
+            "N": 21894,
+            "T": 1250783447,
+            "Bytes": 0,
+            "MemAllocs": 218936,
+            "MemBytes": 12085104,
+            "Extra": {}
+          },
+          "pick": {
+            "N": 8565,
+            "T": 1317519555,
+            "Bytes": 0,
+            "MemAllocs": 1983890,
+            "MemBytes": 261997576,
+            "Extra": {}
+          },
+          "sub": {
+            "N": 19778,
+            "T": 1329089073,
+            "Bytes": 0,
+            "MemAllocs": 375775,
+            "MemBytes": 23258096,
+            "Extra": {}
+          }
+        },
+        "scalar": {
+          "add": {
+            "N": 20530718,
+            "T": 1091506539,
+            "Bytes": 0,
+            "MemAllocs": 2376589,
+            "MemBytes": 114115320,
+            "Extra": {}
+          },
+          "decode": {
+            "N": 69449383,
+            "T": 1308575466,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "div": {
+            "N": 291594,
+            "T": 1103920702,
+            "Bytes": 0,
+            "MemAllocs": 4957753,
+            "MemBytes": 242719232,
+            "Extra": {}
+          },
+          "encode": {
+            "N": 18056742,
+            "T": 1123879337,
+            "Bytes": 0,
+            "MemAllocs": 18057091,
+            "MemBytes": 577826272,
+            "Extra": {}
+          },
+          "inv": {
+            "N": 344114,
+            "T": 1399714660,
+            "Bytes": 0,
+            "MemAllocs": 4817700,
+            "MemBytes": 203718272,
+            "Extra": {}
+          },
+          "mul": {
+            "N": 2415027,
+            "T": 1091462167,
+            "Bytes": 0,
+            "MemAllocs": 4831242,
+            "MemBytes": 425251560,
+            "Extra": {}
+          },
+          "neg": {
+            "N": 64847730,
+            "T": 1176897622,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "pick": {
+            "N": 945663,
+            "T": 1325251715,
+            "Bytes": 0,
+            "MemAllocs": 10402888,
+            "MemBytes": 975940240,
+            "Extra": {}
+          },
+          "sub": {
+            "N": 38641360,
+            "T": 1247800799,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          }
+        }
+      },
+      "description": "Description",
+      "group": "P256"
+    },
+    "Residue512": {
+      "benchmarks": {
+        "point": {
+          "add": {
+            "N": 1205222,
+            "T": 1007951281,
+            "Bytes": 0,
+            "MemAllocs": 2411380,
+            "MemBytes": 327980496,
+            "Extra": {}
+          },
+          "baseMul": {
+            "N": 8245,
+            "T": 1277818788,
+            "Bytes": 0,
+            "MemAllocs": 189679,
+            "MemBytes": 28109128,
+            "Extra": {}
+          },
+          "decode": {
+            "N": 9756,
+            "T": 1450002107,
+            "Bytes": 0,
+            "MemAllocs": 214683,
+            "MemBytes": 32635600,
+            "Extra": {}
+          },
+          "encode": {
+            "N": 10157962,
+            "T": 1198574655,
+            "Bytes": 0,
+            "MemAllocs": 10158376,
+            "MemBytes": 650123136,
+            "Extra": {}
+          },
+          "mul": {
+            "N": 9375,
+            "T": 1303126630,
+            "Bytes": 0,
+            "MemAllocs": 206294,
+            "MemBytes": 31360056,
+            "Extra": {}
+          },
+          "neg": {
+            "N": 150122,
+            "T": 1247383600,
+            "Bytes": 0,
+            "MemAllocs": 2402022,
+            "MemBytes": 146520560,
+            "Extra": {}
+          },
+          "pick": {
+            "N": 4221,
+            "T": 1213560200,
+            "Bytes": 0,
+            "MemAllocs": 276091,
+            "MemBytes": 39689040,
+            "Extra": {}
+          },
+          "sub": {
+            "N": 122456,
+            "T": 1085931772,
+            "Bytes": 0,
+            "MemAllocs": 2327127,
+            "MemBytes": 164660744,
+            "Extra": {}
+          }
+        },
+        "scalar": {
+          "add": {
+            "N": 7560031,
+            "T": 1261986979,
+            "Bytes": 0,
+            "MemAllocs": 4559672,
+            "MemBytes": 36494776,
+            "Extra": {}
+          },
+          "decode": {
+            "N": 46449608,
+            "T": 1179510218,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "div": {
+            "N": 96556,
+            "T": 1002565117,
+            "Bytes": 0,
+            "MemAllocs": 1834918,
+            "MemBytes": 129833328,
+            "Extra": {}
+          },
+          "encode": {
+            "N": 9945386,
+            "T": 1038622097,
+            "Bytes": 0,
+            "MemAllocs": 9945809,
+            "MemBytes": 636519712,
+            "Extra": {}
+          },
+          "inv": {
+            "N": 130620,
+            "T": 1117980942,
+            "Bytes": 0,
+            "MemAllocs": 2089979,
+            "MemBytes": 127486400,
+            "Extra": {}
+          },
+          "mul": {
+            "N": 1441753,
+            "T": 1677606297,
+            "Bytes": 0,
+            "MemAllocs": 2884691,
+            "MemBytes": 392354296,
+            "Extra": {}
+          },
+          "neg": {
+            "N": 56268020,
+            "T": 1284395008,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "pick": {
+            "N": 583225,
+            "T": 1154464354,
+            "Bytes": 0,
+            "MemAllocs": 7706578,
+            "MemBytes": 834886752,
+            "Extra": {}
+          },
+          "sub": {
+            "N": 22685845,
+            "T": 1206146796,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          }
+        }
+      },
+      "description": "Description",
+      "group": "Residue512"
+    },
+    "bn254.G1: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000": {
+      "benchmarks": {
+        "point": {
+          "add": {
+            "N": 2250654,
+            "T": 1189919162,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "baseMul": {
+            "N": 12632,
+            "T": 1204108380,
+            "Bytes": 0,
+            "MemAllocs": 189501,
+            "MemBytes": 11121640,
+            "Extra": {}
+          },
+          "decode": {
+            "N": 2599693,
+            "T": 1145596773,
+            "Bytes": 0,
+            "MemAllocs": 7799237,
+            "MemBytes": 249575808,
+            "Extra": {}
+          },
+          "encode": {
+            "N": 85147,
+            "T": 1157047870,
+            "Bytes": 0,
+            "MemAllocs": 510890,
+            "MemBytes": 27247056,
+            "Extra": {}
+          },
+          "mul": {
+            "N": 12660,
+            "T": 1206891565,
+            "Bytes": 0,
+            "MemAllocs": 189920,
+            "MemBytes": 11146344,
+            "Extra": {}
+          },
+          "neg": {
+            "N": 129226921,
+            "T": 1213396411,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "pick": {
+            "N": 12946,
+            "T": 1359399726,
+            "Bytes": 0,
+            "MemAllocs": 379359,
+            "MemBytes": 29253376,
+            "Extra": {}
+          },
+          "sub": {
+            "N": 2202518,
+            "T": 1184566006,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          }
+        },
+        "scalar": {
+          "add": {
+            "N": 7676852,
+            "T": 1170152660,
+            "Bytes": 0,
+            "MemAllocs": 4216287,
+            "MemBytes": 33745936,
+            "Extra": {}
+          },
+          "decode": {
+            "N": 57560283,
+            "T": 1040944264,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "div": {
+            "N": 270676,
+            "T": 1158584973,
+            "Bytes": 0,
+            "MemAllocs": 4602142,
+            "MemBytes": 225312288,
+            "Extra": {}
+          },
+          "encode": {
+            "N": 20354788,
+            "T": 1128835456,
+            "Bytes": 0,
+            "MemAllocs": 20355219,
+            "MemBytes": 651368160,
+            "Extra": {}
+          },
+          "inv": {
+            "N": 320319,
+            "T": 1158096022,
+            "Bytes": 0,
+            "MemAllocs": 4484563,
+            "MemBytes": 189631632,
+            "Extra": {}
+          },
+          "mul": {
+            "N": 2502007,
+            "T": 1225928865,
+            "Bytes": 0,
+            "MemAllocs": 5005306,
+            "MemBytes": 440569504,
+            "Extra": {}
+          },
+          "neg": {
+            "N": 63825220,
+            "T": 1189690927,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "pick": {
+            "N": 686242,
+            "T": 1369694594,
+            "Bytes": 0,
+            "MemAllocs": 9107494,
+            "MemBytes": 907674504,
+            "Extra": {}
+          },
+          "sub": {
+            "N": 28164164,
+            "T": 1196646769,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          }
+        }
+      },
+      "description": "Description",
+      "group": "bn254.G1: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "bn256.G1": {
+      "benchmarks": {
+        "point": {
+          "add": {
+            "N": 2257201,
+            "T": 1193072554,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "baseMul": {
+            "N": 8356,
+            "T": 1266102591,
+            "Bytes": 0,
+            "MemAllocs": 8355,
+            "MemBytes": 267360,
+            "Extra": {}
+          },
+          "decode": {
+            "N": 2921260,
+            "T": 1208569981,
+            "Bytes": 0,
+            "MemAllocs": 8763950,
+            "MemBytes": 280446096,
+            "Extra": {}
+          },
+          "encode": {
+            "N": 97731,
+            "T": 1178021166,
+            "Bytes": 0,
+            "MemAllocs": 586397,
+            "MemBytes": 31274080,
+            "Extra": {}
+          },
+          "mul": {
+            "N": 8089,
+            "T": 1174632091,
+            "Bytes": 0,
+            "MemAllocs": 8088,
+            "MemBytes": 258816,
+            "Extra": {}
+          },
+          "neg": {
+            "N": 128421690,
+            "T": 1199596978,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "pick": {
+            "N": 8281,
+            "T": 1190777497,
+            "Bytes": 0,
+            "MemAllocs": 152959,
+            "MemBytes": 15139840,
+            "Extra": {}
+          },
+          "sub": {
+            "N": 2231467,
+            "T": 1212582183,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          }
+        },
+        "scalar": {
+          "add": {
+            "N": 10551974,
+            "T": 1230463332,
+            "Bytes": 0,
+            "MemAllocs": 3227855,
+            "MemBytes": 25835840,
+            "Extra": {}
+          },
+          "decode": {
+            "N": 61723437,
+            "T": 1127085126,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "div": {
+            "N": 220867,
+            "T": 1296940052,
+            "Bytes": 0,
+            "MemAllocs": 3755263,
+            "MemBytes": 183850360,
+            "Extra": {}
+          },
+          "encode": {
+            "N": 15598773,
+            "T": 1299503625,
+            "Bytes": 0,
+            "MemAllocs": 15599085,
+            "MemBytes": 499170592,
+            "Extra": {}
+          },
+          "inv": {
+            "N": 281565,
+            "T": 1169663631,
+            "Bytes": 0,
+            "MemAllocs": 3941994,
+            "MemBytes": 166688768,
+            "Extra": {}
+          },
+          "mul": {
+            "N": 1797669,
+            "T": 1247802298,
+            "Bytes": 0,
+            "MemAllocs": 3596252,
+            "MemBytes": 316543552,
+            "Extra": {}
+          },
+          "neg": {
+            "N": 52527840,
+            "T": 1287793974,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "pick": {
+            "N": 488277,
+            "T": 1222129642,
+            "Bytes": 0,
+            "MemAllocs": 8034043,
+            "MemBytes": 844711984,
+            "Extra": {}
+          },
+          "sub": {
+            "N": 25513394,
+            "T": 1148418806,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          }
+        }
+      },
+      "description": "Description",
+      "group": "bn256.G1"
+    },
+    "circl.adapter": {
+      "benchmarks": {
+        "point": {
+          "add": {
+            "N": 286329,
+            "T": 1206866672,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "baseMul": {
+            "N": 680,
+            "T": 1036063684,
+            "Bytes": 0,
+            "MemAllocs": 679,
+            "MemBytes": 21728,
+            "Extra": {}
+          },
+          "decode": {
+            "N": 2413,
+            "T": 1187983778,
+            "Bytes": 0,
+            "MemAllocs": 9648,
+            "MemBytes": 463104,
+            "Extra": {}
+          },
+          "encode": {
+            "N": 34088,
+            "T": 1170290235,
+            "Bytes": 0,
+            "MemAllocs": 170439,
+            "MemBytes": 9817152,
+            "Extra": {}
+          },
+          "mul": {
+            "N": 780,
+            "T": 1309933871,
+            "Bytes": 0,
+            "MemAllocs": 779,
+            "MemBytes": 24928,
+            "Extra": {}
+          },
+          "neg": {
+            "N": 47222863,
+            "T": 1117557322,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "pick": {
+            "N": 1005,
+            "T": 1098534787,
+            "Bytes": 0,
+            "MemAllocs": 55231,
+            "MemBytes": 3266704,
+            "Extra": {}
+          },
+          "sub": {
+            "N": 278340,
+            "T": 1426996978,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          }
+        },
+        "scalar": {
+          "add": {
+            "N": 100000000,
+            "T": 1071233981,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "decode": {
+            "N": 13436013,
+            "T": 1123364579,
+            "Bytes": 0,
+            "MemAllocs": 13436300,
+            "MemBytes": 429962464,
+            "Extra": {}
+          },
+          "div": {
+            "N": 79593,
+            "T": 1310329074,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "encode": {
+            "N": 16580814,
+            "T": 1346316907,
+            "Bytes": 0,
+            "MemAllocs": 16581153,
+            "MemBytes": 530596912,
+            "Extra": {}
+          },
+          "inv": {
+            "N": 77380,
+            "T": 1075026264,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "mul": {
+            "N": 33329731,
+            "T": 1249891325,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "neg": {
+            "N": 100000000,
+            "T": 1017404581,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "pick": {
+            "N": 609632,
+            "T": 1363600010,
+            "Bytes": 0,
+            "MemAllocs": 11353100,
+            "MemBytes": 834951192,
+            "Extra": {}
+          },
+          "sub": {
+            "N": 165549236,
+            "T": 1177947724,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          }
+        }
+      },
+      "description": "Description",
+      "group": "circl.adapter"
+    },
+    "gnark.adapter": {
+      "benchmarks": {
+        "point": {
+          "add": {
+            "N": 566194,
+            "T": 1131863629,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "baseMul": {
+            "N": 4630,
+            "T": 1216994484,
+            "Bytes": 0,
+            "MemAllocs": 23145,
+            "MemBytes": 1999728,
+            "Extra": {}
+          },
+          "decode": {
+            "N": 5571,
+            "T": 1231239035,
+            "Bytes": 0,
+            "MemAllocs": 27850,
+            "MemBytes": 1559600,
+            "Extra": {}
+          },
+          "encode": {
+            "N": 303537,
+            "T": 1152664979,
+            "Bytes": 0,
+            "MemAllocs": 303553,
+            "MemBytes": 29139936,
+            "Extra": {}
+          },
+          "mul": {
+            "N": 4687,
+            "T": 1256682574,
+            "Bytes": 0,
+            "MemAllocs": 23430,
+            "MemBytes": 2024352,
+            "Extra": {}
+          },
+          "neg": {
+            "N": 62192702,
+            "T": 1263702544,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "pick": {
+            "N": 2344,
+            "T": 1170465576,
+            "Bytes": 0,
+            "MemAllocs": 135942,
+            "MemBytes": 8369464,
+            "Extra": {}
+          },
+          "sub": {
+            "N": 622479,
+            "T": 1467749503,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          }
+        },
+        "scalar": {
+          "add": {
+            "N": 238817766,
+            "T": 1305258181,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "decode": {
+            "N": 27370734,
+            "T": 1175859546,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "div": {
+            "N": 757363,
+            "T": 1257565147,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "encode": {
+            "N": 15983432,
+            "T": 1105395854,
+            "Bytes": 0,
+            "MemAllocs": 15983741,
+            "MemBytes": 511478528,
+            "Extra": {}
+          },
+          "inv": {
+            "N": 704178,
+            "T": 1296785074,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "mul": {
+            "N": 49237670,
+            "T": 1184486061,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "neg": {
+            "N": 231104491,
+            "T": 1172383475,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "pick": {
+            "N": 711266,
+            "T": 1491276251,
+            "Bytes": 0,
+            "MemAllocs": 9052988,
+            "MemBytes": 845771400,
+            "Extra": {}
+          },
+          "sub": {
+            "N": 212494628,
+            "T": 1441655025,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          }
+        }
+      },
+      "description": "Description",
+      "group": "gnark.adapter"
+    },
+    "kilic.adapter": {
+      "benchmarks": {
+        "point": {
+          "add": {
+            "N": 488569,
+            "T": 1274893540,
+            "Bytes": 0,
+            "MemAllocs": 7328876,
+            "MemBytes": 570657696,
+            "Extra": {}
+          },
+          "baseMul": {
+            "N": 4298,
+            "T": 1269154937,
+            "Bytes": 0,
+            "MemAllocs": 730534,
+            "MemBytes": 73771984,
+            "Extra": {}
+          },
+          "decode": {
+            "N": 2812,
+            "T": 1013660600,
+            "Bytes": 0,
+            "MemAllocs": 84334,
+            "MemBytes": 8950320,
+            "Extra": {}
+          },
+          "encode": {
+            "N": 721252,
+            "T": 1481813872,
+            "Bytes": 0,
+            "MemAllocs": 18753509,
+            "MemBytes": 1465611312,
+            "Extra": {}
+          },
+          "mul": {
+            "N": 4366,
+            "T": 1201657587,
+            "Bytes": 0,
+            "MemAllocs": 663520,
+            "MemBytes": 67187120,
+            "Extra": {}
+          },
+          "neg": {
+            "N": 1467088,
+            "T": 1176956263,
+            "Bytes": 0,
+            "MemAllocs": 22007427,
+            "MemBytes": 1713591600,
+            "Extra": {}
+          },
+          "pick": {
+            "N": 2442,
+            "T": 1110249289,
+            "Bytes": 0,
+            "MemAllocs": 324676,
+            "MemBytes": 38255976,
+            "Extra": {}
+          },
+          "sub": {
+            "N": 320028,
+            "T": 1135380003,
+            "Bytes": 0,
+            "MemAllocs": 5120738,
+            "MemBytes": 465969104,
+            "Extra": {}
+          }
+        },
+        "scalar": {
+          "add": {
+            "N": 7508026,
+            "T": 1186280171,
+            "Bytes": 0,
+            "MemAllocs": 4369262,
+            "MemBytes": 34971648,
+            "Extra": {}
+          },
+          "decode": {
+            "N": 53633466,
+            "T": 1131868099,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "div": {
+            "N": 221857,
+            "T": 1040919987,
+            "Bytes": 0,
+            "MemAllocs": 3772156,
+            "MemBytes": 184680656,
+            "Extra": {}
+          },
+          "encode": {
+            "N": 15718738,
+            "T": 1213644212,
+            "Bytes": 0,
+            "MemAllocs": 15719047,
+            "MemBytes": 503008464,
+            "Extra": {}
+          },
+          "inv": {
+            "N": 299026,
+            "T": 1179091768,
+            "Bytes": 0,
+            "MemAllocs": 4186460,
+            "MemBytes": 177026272,
+            "Extra": {}
+          },
+          "mul": {
+            "N": 2549101,
+            "T": 1281242740,
+            "Bytes": 0,
+            "MemAllocs": 5099573,
+            "MemBytes": 448869792,
+            "Extra": {}
+          },
+          "neg": {
+            "N": 63568332,
+            "T": 1193380810,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          },
+          "pick": {
+            "N": 771025,
+            "T": 1245901300,
+            "Bytes": 0,
+            "MemAllocs": 9044327,
+            "MemBytes": 867712768,
+            "Extra": {}
+          },
+          "sub": {
+            "N": 27935860,
+            "T": 1213106910,
+            "Bytes": 0,
+            "MemAllocs": 0,
+            "MemBytes": 0,
+            "Extra": {}
+          }
+        }
+      },
+      "description": "Description",
+      "group": "kilic.adapter"
+    }
+  },
+  "sign": {
+    "anon": {
+      "benchmarks": {
+        "keygen": {
+          "1": {
+            "N": 2511,
+            "T": 1045958559,
+            "Bytes": 0,
+            "MemAllocs": 100887,
+            "MemBytes": 10763496,
+            "Extra": {}
+          },
+          "10": {
+            "N": 463,
+            "T": 1285254911,
+            "Bytes": 0,
+            "MemAllocs": 81080,
+            "MemBytes": 10247976,
+            "Extra": {}
+          },
+          "100": {
+            "N": 45,
+            "T": 1101362196,
+            "Bytes": 0,
+            "MemAllocs": 68846,
+            "MemBytes": 9067112,
+            "Extra": {}
+          }
+        },
+        "sign": {
+          "1": {
+            "N": 14200,
+            "T": 1129597519,
+            "Bytes": 0,
+            "MemAllocs": 852134,
+            "MemBytes": 73858896,
+            "Extra": {}
+          },
+          "10": {
+            "N": 482,
+            "T": 1220324386,
+            "Bytes": 0,
+            "MemAllocs": 201956,
+            "MemBytes": 17660528,
+            "Extra": {}
+          },
+          "100": {
+            "N": 44,
+            "T": 1174862386,
+            "Bytes": 0,
+            "MemAllocs": 176681,
+            "MemBytes": 15554096,
+            "Extra": {}
+          }
+        },
+        "verify": {
+          "1": {
+            "N": 4446,
+            "T": 1204278687,
+            "Bytes": 0,
+            "MemAllocs": 124569,
+            "MemBytes": 11139808,
+            "Extra": {}
+          },
+          "10": {
+            "N": 441,
+            "T": 1177764852,
+            "Bytes": 0,
+            "MemAllocs": 70074,
+            "MemBytes": 5829360,
+            "Extra": {}
+          },
+          "100": {
+            "N": 43,
+            "T": 1168011259,
+            "Bytes": 0,
+            "MemAllocs": 65142,
+            "MemBytes": 5449072,
+            "Extra": {}
+          }
+        }
+      },
+      "description": "",
+      "name": "anon"
+    },
+    "bls": {
+      "benchmarks": {
+        "keygen": {
+          "1": {
+            "N": 2271,
+            "T": 1164417315,
+            "Bytes": 0,
+            "MemAllocs": 46486,
+            "MemBytes": 4787216,
+            "Extra": {}
+          },
+          "10": {
+            "N": 242,
+            "T": 1149008719,
+            "Bytes": 0,
+            "MemAllocs": 49329,
+            "MemBytes": 5074864,
+            "Extra": {}
+          },
+          "100": {
+            "N": 24,
+            "T": 1229178834,
+            "Bytes": 0,
+            "MemAllocs": 49148,
+            "MemBytes": 5061936,
+            "Extra": {}
+          }
+        },
+        "sign": {
+          "1": {
+            "N": 5307,
+            "T": 1247877417,
+            "Bytes": 0,
+            "MemAllocs": 769564,
+            "MemBytes": 23189968,
+            "Extra": {}
+          },
+          "10": {
+            "N": 552,
+            "T": 1162714954,
+            "Bytes": 0,
+            "MemAllocs": 800456,
+            "MemBytes": 24122056,
+            "Extra": {}
+          },
+          "100": {
+            "N": 54,
+            "T": 1381924696,
+            "Bytes": 0,
+            "MemAllocs": 783076,
+            "MemBytes": 23599336,
+            "Extra": {}
+          }
+        },
+        "verify": {
+          "1": {
+            "N": 360,
+            "T": 1188550641,
+            "Bytes": 0,
+            "MemAllocs": 383459,
+            "MemBytes": 31577592,
+            "Extra": {}
+          },
+          "10": {
+            "N": 36,
+            "T": 1192347044,
+            "Bytes": 0,
+            "MemAllocs": 329924,
+            "MemBytes": 30758056,
+            "Extra": {}
+          },
+          "100": {
+            "N": 3,
+            "T": 1028817797,
+            "Bytes": 0,
+            "MemAllocs": 290571,
+            "MemBytes": 25878416,
+            "Extra": {}
+          }
+        }
+      },
+      "description": "",
+      "name": "bls"
+    }
+  }
+}

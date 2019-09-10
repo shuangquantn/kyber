@@ -3,8 +3,8 @@ package examples
 import (
 	"fmt"
 
-	"go.dedis.ch/kyber/v3/group/edwards25519"
-	"go.dedis.ch/kyber/v3/xof/blake2xb"
+	"go.dedis.ch/kyber/v4/group/edwards25519"
+	"go.dedis.ch/kyber/v4/xof/blake2xb"
 )
 
 /*
@@ -27,8 +27,8 @@ func Example_diffieHellman() {
 	A := suite.Point().Mul(a, nil) // Alice's public key
 
 	// Bob's public/private keypair
-	b := suite.Scalar().Pick(rng)  // Alice's private key
-	B := suite.Point().Mul(b, nil) // Alice's public key
+	b := suite.Scalar().Pick(rng)  // Bob's private key
+	B := suite.Point().Mul(b, nil) // Bob's public key
 
 	// Assume Alice and Bob have securely obtained each other's public keys.
 

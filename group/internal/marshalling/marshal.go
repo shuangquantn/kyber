@@ -1,5 +1,4 @@
 // Package marshalling provides a common implementation of (un)marshalling method using Writer and Reader.
-//
 package marshalling
 
 import (
@@ -7,7 +6,7 @@ import (
 	"io"
 	"reflect"
 
-	"go.dedis.ch/kyber/v3"
+	"go.dedis.ch/kyber/v4"
 )
 
 // PointMarshalTo provides a generic implementation of Point.EncodeTo
@@ -64,15 +63,11 @@ func ScalarUnmarshalFrom(s kyber.Scalar, r io.Reader) (int, error) {
 	return n, s.UnmarshalBinary(buf)
 }
 
-// Not used other than for reflect.TypeOf()
-var aScalar kyber.Scalar
-var aPoint kyber.Point
-
-var tScalar = reflect.TypeOf(&aScalar).Elem()
-var tPoint = reflect.TypeOf(&aPoint).Elem()
+var tScalar = reflect.TypeFor[kyber.Scalar]()
+var tPoint = reflect.TypeFor[kyber.Point]()
 
 // GroupNew is the Default implementation of reflective constructor for Group
-func GroupNew(g kyber.Group, t reflect.Type) interface{} {
+func GroupNew(g kyber.Group, t reflect.Type) any {
 	switch t {
 	case tScalar:
 		return g.Scalar()
